@@ -1,7 +1,8 @@
 # ProView commissioning evidence — RX___
 
 Copy this template to `commissioning.local/<receiver-session>/report.md` before
-filling it in. Follow [the procedure](proview-7000-commissioning.md). Do not commit
+filling it in. Start with [the short checklist](proview-7000-commissioning.md); use this worksheet
+with [the detailed reference](proview-7000-reference.md). Do not commit
 credentials, serial numbers, license keys, unsanitized captures or vendor MIBs.
 Blank/PENDING fields mean unverified, not a passing result.
 

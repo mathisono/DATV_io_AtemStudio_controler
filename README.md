@@ -189,7 +189,8 @@ these checks, both ESP32 firmware builds and the onboard Arduino compile check. 
 | Onboard Arduino input firmware | [firmware/lattepanda-inputs](firmware/lattepanda-inputs) |
 | Field wiring and board selection | [docs/hardware.md](docs/hardware.md) |
 | ProView 7100 contacts, video/RF compatibility and proposed network monitoring | [docs/receivers/harmonic-proview-7100.md](docs/receivers/harmonic-proview-7100.md) |
-| ProView 7000 pinout, GPIO diagnostics, firmware identification and SNMP collection procedure | [docs/receivers/proview-7000-commissioning.md](docs/receivers/proview-7000-commissioning.md) |
+| Start here: ProView 7000 short bench checklist | [docs/receivers/proview-7000-commissioning.md](docs/receivers/proview-7000-commissioning.md) |
+| Detailed electrical checks, Arduino probe and firmware-specific SNMP commands | [docs/receivers/proview-7000-reference.md](docs/receivers/proview-7000-reference.md) |
 | Per-receiver GPIO truth table and firmware-specific SNMP evidence worksheet | [docs/receivers/proview-evidence-template.md](docs/receivers/proview-evidence-template.md) |
 | ProView firmware collection and ordered implementation checklist | [docs/receivers/proview-next-steps.md](docs/receivers/proview-next-steps.md) |
 | Build, network setup, commissioning | [docs/deployment.md](docs/deployment.md) |

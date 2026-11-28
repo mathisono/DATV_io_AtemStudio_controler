@@ -31,8 +31,9 @@ See [behavior](behavior.md) for exact timer semantics.
 ## Input firmware and wiring
 
 Use the [ProView 7000 commissioning procedure](receivers/proview-7000-commissioning.md)
-for the receiver pinout, measured contact truth table, **Setup → GPIO diagnostics**,
-the standalone `linux/gpio_probe.py` serial test, and firmware-specific SNMP capture.
+for the receiver pinout, contact tests and **Setup → GPIO diagnostics**. The linked
+[detailed reference](receivers/proview-7000-reference.md) contains the standalone
+`linux/gpio_probe.py` serial test and firmware-specific SNMP capture commands.
 The dashboard's QUALIFIED state means qualified GPI, not independently verified video.
 
 | Receiver alarm | Arduino digital pin | Snapshot bit |
