@@ -116,7 +116,7 @@ class Controller:
                 if locks is not None:
                     for i, locked in enumerate(locks):
                         if self.last_locks is None or self.last_locks[i] != locked:
-                            self.log(f"{self.config['inputs'][i]['label']}: {'lock qualified' if locked else 'no qualified lock'}")
+                            self.log(f"{self.config['inputs'][i]['label']}: {'GPI qualified' if locked else 'GPI not qualified'}")
                 self.last_locks = locks
 
     def status(self):
@@ -145,6 +145,7 @@ class Controller:
                           "eligibleCount": s.eligible if fresh else 0, "remainingMs": s.remaining},
             "inputs": [{**rule, "index": i, "gpio": f"D{PINS[i]}", "known": fresh,
                         "rawHigh": bool(s.raw[i]) if fresh else None,
+                        "asserted": (bool(s.raw[i]) == rule["activeHigh"]) if fresh else None,
                         "locked": bool(s.locked[i]) if fresh else None,
                         "qualifying": bool(s.qualifying[i]) if fresh else False,
                         "remainingMs": s.inputRemaining[i] if fresh else 0}

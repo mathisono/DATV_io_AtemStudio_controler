@@ -1,6 +1,6 @@
 # Local HTTP API
 
-The Linux target serves these control/status endpoints and dashboard on port 8080 by default. It adds `arduino` freshness, per-input `known` (unknown levels are null), and `capabilities` flags. Linux networking stays in the OS; `/api/reboot` is not exposed. Serial identity is configured locally. See [LattePanda details](lattepanda.md).
+The Linux target serves these control/status endpoints and dashboard on port 8080 by default. It adds `arduino` freshness and `capabilities` flags. Both targets expose per-input `known` and `asserted`; Linux unknown levels/assertion/qualification are null. Linux networking stays in the OS; `/api/reboot` is not exposed. Serial identity is configured locally. See [LattePanda details](lattepanda.md).
 
 The ESP32 serves HTTP on port 80. Every route uses HTTP Basic authentication:
 username `admin`, device password printed over USB serial and saved in NVS. HTTPS
@@ -93,3 +93,20 @@ The status object contains:
 The protocol version integer is ATEM's encoded protocol version, not the desktop
 software release number. `lastRxMs` is a timestamp in the 32-bit firmware clock,
 not a packet age; use wrapping unsigned subtraction when calculating its age.
+
+### Input diagnostics
+
+| Input field | Meaning |
+| --- | --- |
+| `known` | Fresh controller input reading. Always true for direct ESP32 sampling; not a receiver-power or cable-presence test. Linux sets false after USB snapshot loss. |
+| `rawHigh` | Electrical HIGH/LOW before application polarity. On Arduino it is after the sketch's 20 ms glitch filter. Null when unknown. |
+| `activeHigh` | Applied configuration: true selects HIGH as asserted, false selects LOW. Does not change hardware bias. |
+| `asserted` | `rawHigh == activeHigh`, independent of enable and qualification timers. Null when unknown. |
+| `locked` | Retained API name for qualified GPI after enable/acquire/release policy. It does not establish actual receiver/video lock. Null when unknown. |
+| `qualifying`, `remainingMs` | Acquire/release transition and remaining delay; false/0 for unknown inputs. |
+
+The shared dashboard labels the qualified state QUALIFIED and exposes a live table
+under Setup → GPIO diagnostics. Browser disconnection makes displayed levels
+unknown instead of presenting the last level as current. Applied configuration is
+used even while the Setup form contains unsaved edits. No SNMP endpoint or inferred
+receiver-health object is added by this diagnostic change.

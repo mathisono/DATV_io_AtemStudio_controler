@@ -186,6 +186,7 @@ class HostIntegration(unittest.TestCase):
             self.assertNotIn("adminPassword", result["config"])
             self.assertFalse(result["inputs"][0]["known"])
             self.assertIsNone(result["inputs"][0]["locked"])
+            self.assertIsNone(result["inputs"][0]["asserted"])
             token = result["csrfToken"]
             self.assertEqual(request("POST", "/api/mode", {"mode": "auto"})[0], 403)
             self.assertEqual(request("POST", "/api/mode", {"mode": "auto"}, token)[0], 409)
@@ -227,6 +228,12 @@ class HostIntegration(unittest.TestCase):
             c.tick()
             self.assertTrue(c.status()["atem"]["connected"])
             self.assertTrue(c.status()["arduino"]["fresh"])
+            inputs = c.status()["inputs"]
+            self.assertTrue(inputs[0]["rawHigh"])
+            self.assertFalse(inputs[0]["asserted"], "Default active-low input is not asserted at HIGH")
+            self.assertFalse(inputs[1]["rawHigh"])
+            self.assertTrue(inputs[1]["asserted"])
+            self.assertTrue(inputs[1]["locked"])
             c.mutate("/api/mode", {"mode": "auto"})
             self.now = .03
             c.tick()
@@ -246,6 +253,7 @@ class HostIntegration(unittest.TestCase):
             c.tick()
             self.assertEqual(c.status()["mode"], "manual")
             self.assertFalse(c.status()["arduino"]["fresh"])
+            self.assertIsNone(c.status()["inputs"][1]["asserted"], "Stale data cannot look inactive or active")
             self.assertEqual(c.native.status().pending, 0)
             while True:
                 try:

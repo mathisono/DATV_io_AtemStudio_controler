@@ -1,6 +1,6 @@
 # Harmonic ProView 7100 compatibility
 
-This installation uses Harmonic ProView 7100 receivers and the **original six-input ATEM Television Studio**, not a later Television Studio HD/4K model. Identifying the receiver supersedes the project's initial assumption of a powered, HIGH-on-lock alarm: the documented ProView GPI interface uses **dry relay contacts**. Verify the installed receiver revision before making the alarm cable. [Harmonic guide 4.0.1, Appendix C, pp. 150–152][guide401]
+This review covers Harmonic ProView **7100** receivers and the **original six-input ATEM Television Studio**, not a later Television Studio HD/4K model. For the current **7000** receiver wiring, use the separate [7000 commissioning procedure](proview-7000-commissioning.md); it has a different connector. Identifying the receiver supersedes the project's initial assumption of a powered, HIGH-on-lock alarm: the documented ProView GPI interface uses **dry relay contacts**. Verify the installed receiver revision before making the alarm cable. [Harmonic guide 4.0.1, Appendix C, pp. 150–152][guide401]
 
 ## What is supported today
 

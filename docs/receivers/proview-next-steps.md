@@ -1,4 +1,12 @@
-# ProView 7100 integration: next steps
+# ProView receiver integration: next steps
+
+For the current **ProView 7000** installation, start with the detailed
+[GPIO commissioning and firmware-specific SNMP procedure](proview-7000-commissioning.md)
+and [evidence worksheet](proview-evidence-template.md). It documents the 9-pin
+connector and v2.6 reference menus. The 7100 firmware paths and 15-pin connector
+below remain specific to that model; do not apply them to a 7000 without verification.
+Both LattePanda/Arduino and ESP32 targets are maintained. Their dashboard now
+distinguishes electrical level, polarity assertion and GPI qualification.
 
 This is the ordered implementation and commissioning checklist for the six-input
 ESP32/ATEM controller. Receiver monitoring is a proposed extension: current
@@ -163,7 +171,8 @@ are 8 KB and status is 16 KB. Check bounded sizes after adding six receiver reco
 - [ ] Extend the status API and page with receiver health, active input/service,
   actual/configured MODCOD, available quality values, age and diagnostic reason.
 - [ ] Label qualified GPIO separately from verified receiver/video health. Existing
-  `LOCKED` cards and `video lock qualified/lost` events need that distinction.
+  QUALIFIED cards and GPI events now make that distinction; add independently
+  verified receiver/video health separately when its firmware profile is known.
 - [ ] Run monitoring beside current GPIO control and compare each displayed state
   with real receiver behavior before enabling network-based eligibility.
 

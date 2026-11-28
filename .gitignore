@@ -9,3 +9,4 @@ secrets.h
 config.local.json
 config.local.json.lock
 node_modules/
+commissioning.local/

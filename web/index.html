@@ -32,7 +32,7 @@
         <div class="mode-actions"><button type="button" id="resume-auto" class="button accent" disabled>Resume auto</button><button type="button" id="pause-auto" class="button" disabled>Pause auto</button></div>
       </section>
 
-      <div class="section-heading"><div><h2>Receiver inputs</h2><p>Qualified locks drive automatic selection.</p></div><div class="legend"><span><i class="legend-dot locked"></i>Locked</span><span><i class="legend-dot onair"></i>Program</span></div></div>
+      <div class="section-heading"><div><h2>Receiver inputs</h2><p>Qualified GPI inputs drive selection; decoded video is not independently verified.</p></div><div class="legend"><span><i class="legend-dot locked"></i>Qualified</span><span><i class="legend-dot onair"></i>Program</span></div></div>
       <p id="arduino-status" class="notice subtle" hidden></p>
       <div id="inputs" class="input-grid" aria-label="Six receiver inputs"></div>
 
@@ -43,6 +43,11 @@
 
     <section id="view-setup" aria-label="Controller setup" hidden>
       <div class="notice subtle">Saving settings pauses automatic routing. After checking your settings, return to Control and select Resume auto.</div>
+      <section class="panel diagnostics-panel" aria-labelledby="gpio-heading">
+        <div class="settings-heading"><h2 id="gpio-heading">GPIO diagnostics</h2><p>Live readings use saved settings. Asserted means the reported level matches the configured polarity; qualified also applies enable and acquire/release timing. Neither confirms decoded video independently. On Arduino, reported levels include its 20 ms input filter.</p></div>
+        <p id="gpio-transport" class="feedback-note">Waiting for controller status.</p>
+        <div class="diagnostics-scroll" role="region" aria-label="GPIO diagnostics table" tabindex="0"><table class="diagnostics-table"><thead><tr><th scope="col">Receiver</th><th scope="col">GPIO</th><th scope="col">Level</th><th scope="col">Active level</th><th scope="col">Asserted</th><th scope="col">Qualification</th><th scope="col">Route</th></tr></thead><tbody id="gpio-diagnostics"></tbody></table></div>
+      </section>
       <form id="settings-form" autocomplete="off">
         <fieldset class="panel" id="settings-fields" disabled>
           <legend class="sr-only">Controller settings</legend>
@@ -74,6 +79,6 @@
   </main>
 
   <template id="input-template"><article class="input-card"><div class="input-card-top"><span class="input-number"></span><span class="badge lock-badge muted">WAITING</span></div><h3 class="input-label"></h3><p class="input-route"></p><div class="input-tallies"><span class="tally program-tally">PROGRAM</span><span class="tally preview-tally">PREVIEW</span></div><div class="lock-detail"><span class="raw-level">GPIO —</span><span class="lock-timing"></span></div><div class="input-actions"><button type="button" class="button take-button" data-action="program" disabled>Take</button><button type="button" class="button preview-button" data-action="preview" disabled>Preview</button></div></article></template>
-  <template id="mapping-template"><section class="mapping-card"><div class="mapping-title"><h3></h3><label class="check-label"><input type="checkbox" class="map-enabled"><span>Enabled</span></label></div><label>Label<input type="text" class="map-label" maxlength="32" required></label><div class="mapping-fields"><label>ATEM input<select class="map-source"></select></label><label>Priority<input type="number" class="map-priority" min="1" max="6" step="1" required></label></div><label class="check-label"><input type="checkbox" class="map-active-high"><span>GPIO HIGH means locked</span></label></section></template>
+  <template id="mapping-template"><section class="mapping-card"><div class="mapping-title"><h3></h3><label class="check-label"><input type="checkbox" class="map-enabled"><span>Enabled</span></label></div><label>Label<input type="text" class="map-label" maxlength="32" required></label><div class="mapping-fields"><label>ATEM input<select class="map-source"></select></label><label>Priority<input type="number" class="map-priority" min="1" max="6" step="1" required></label></div><label class="check-label"><input type="checkbox" class="map-active-high"><span>GPIO HIGH means asserted</span></label></section></template>
 </body>
 </html>

@@ -124,7 +124,7 @@ void sampleInputs(uint32_t now) {
     bool locked = controller.inputs()[i].locked;
     if (locked != previousLocks[i]) {
       previousLocks[i] = locked;
-      logEvent(settings.labels[i] + (locked ? ": video lock qualified" : ": video lock lost"));
+      logEvent(settings.labels[i] + (locked ? ": GPI qualified" : ": GPI not qualified"));
     }
   }
 }
@@ -279,6 +279,8 @@ void sendStatus() {
     input["activeHigh"] = rule.activeHigh;
     input["priority"] = rule.priority;
     input["rawHigh"] = sampled.rawHigh;
+    input["known"] = true;
+    input["asserted"] = sampled.rawHigh == rule.activeHigh;
     input["locked"] = sampled.locked;
     input["qualifying"] = sampled.qualifying;
     input["remainingMs"] = sampled.remainingMs;

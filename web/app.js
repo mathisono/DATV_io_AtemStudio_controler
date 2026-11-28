@@ -9,18 +9,18 @@
   const cards = [];
   const mappings = [];
   const policyText = {
-    round_robin: 'Rotate between qualified, enabled inputs. The interval starts when more than one input is locked.',
+    round_robin: 'Rotate between qualified, enabled inputs. The interval starts when more than one input is qualified.',
     priority: 'Select the qualified, enabled input with the lowest priority number. The interval is not used.',
-    conflict: 'If two or more inputs remain locked for the full delay, take the selected source. A single remaining lock resumes normal selection.'
+    conflict: 'If two or more inputs remain qualified for the full delay, take the selected source. A single remaining qualified input resumes normal selection.'
   };
   const automaticReasonText = {
     manual: 'Automatic routing is paused. Resume auto when ready.',
-    single_lock: 'Following the one receiver with a qualified lock.',
-    round_robin: 'Multiple receivers are locked. Rotating through their mapped inputs.',
-    conflict_wait: 'Multiple receivers are locked. Waiting for the delay before taking the selected source.',
-    conflict_output: 'Multiple locks persisted through the delay. Holding the selected source.',
-    no_lock_fallback: 'No enabled receiver has a qualified lock. Using the fallback source.',
-    priority: 'Multiple receivers are locked. Following the highest-priority input.'
+    single_lock: 'Following the one receiver with a qualified GPI input.',
+    round_robin: 'Multiple GPI inputs are qualified. Rotating through their mapped sources.',
+    conflict_wait: 'Multiple GPI inputs are qualified. Waiting for the delay before taking the selected source.',
+    conflict_output: 'Multiple qualified inputs persisted through the delay. Holding the selected source.',
+    no_lock_fallback: 'No enabled GPI input is qualified. Using the fallback source.',
+    priority: 'Multiple GPI inputs are qualified. Following the highest-priority input.'
   };
 
   function sourceOptions(select, includeBlack) {
@@ -45,7 +45,7 @@
     for (const key of ['label', 'source', 'priority', 'enabled', 'active-high']) {
       const field = mapping.querySelector(`.map-${key}`);
       field.name = `receiver-${index}-${key}`;
-      field.setAttribute('aria-label', `Receiver ${index + 1} ${key === 'active-high' ? 'GPIO HIGH means locked' : key.replace('-', ' ')}`);
+      field.setAttribute('aria-label', `Receiver ${index + 1} ${key === 'active-high' ? 'GPIO HIGH means asserted' : key.replace('-', ' ')}`);
     }
     sourceOptions(mapping.querySelector('.map-source'), false);
     $('input-settings').appendChild(mapping);
@@ -157,6 +157,8 @@
       card.classList.remove('is-program', 'is-preview');
       card.querySelectorAll('.tally').forEach((tally) => tally.classList.remove('active'));
     });
+    if (!state.reachable && status) renderInputs(status);
+    renderDiagnostics(status);
     updateAvailability();
   }
 
@@ -203,8 +205,8 @@
       card.querySelector('.input-label').title = label;
       card.querySelector('.input-route').textContent = `ATEM input ${input.source} · GPIO ${input.gpio}`;
       const badge = card.querySelector('.lock-badge');
-      const unknown = input.known === false;
-      badge.textContent = !input.enabled ? 'DISABLED' : unknown ? 'UNKNOWN' : input.qualifying ? (input.locked ? 'RELEASING' : 'ACQUIRING') : input.locked ? 'LOCKED' : 'NO LOCK';
+      const unknown = !inputKnown(input, status);
+      badge.textContent = !input.enabled ? 'DISABLED' : unknown ? 'UNKNOWN' : input.qualifying ? (input.locked ? 'RELEASING' : 'ACQUIRING') : input.locked ? 'QUALIFIED' : 'INACTIVE';
       badge.className = `badge lock-badge ${!input.enabled ? 'muted' : unknown || input.qualifying ? 'warning' : input.locked ? 'good' : 'muted'}`;
       card.classList.toggle('is-disabled', !input.enabled);
       const isProgram = Boolean(live && status.atem.program === input.source);
@@ -214,12 +216,49 @@
       card.querySelector('.program-tally').classList.toggle('active', isProgram);
       card.querySelector('.preview-tally').classList.toggle('active', isPreview);
       card.querySelector('.raw-level').textContent = unknown ? 'GPIO status unknown' : `GPIO ${input.rawHigh ? 'HIGH' : 'LOW'} · ${input.activeHigh ? 'active H' : 'active L'}`;
-      card.querySelector('.lock-timing').textContent = input.qualifying ? `${Math.ceil(number(input.remainingMs))} ms` : '';
+      card.querySelector('.lock-timing').textContent = !unknown && input.qualifying ? `${Math.ceil(number(input.remainingMs))} ms` : '';
       card.querySelectorAll('[data-action]').forEach((button) => {
         button.dataset.source = String(input.source);
         button.setAttribute('aria-label', `${button.dataset.action === 'program' ? 'Take' : 'Preview'} ${label}, ATEM input ${input.source}`);
       });
     });
+  }
+
+  function inputKnown(input, status) {
+    return state.reachable && input?.known !== false && status?.arduino?.fresh !== false &&
+      typeof input?.rawHigh === 'boolean' && typeof input?.activeHigh === 'boolean';
+  }
+
+  function renderDiagnostics(status) {
+    const body = $('gpio-diagnostics');
+    body.replaceChildren();
+    for (let index = 0; index < 6; index++) {
+      const input = status?.inputs?.find((entry) => entry.index === index);
+      const known = inputKnown(input, status);
+      // Derive from the applied status, never unsaved form edits. Older ESP32
+      // firmware has no explicit asserted field but reports both operands.
+      const asserted = known ? input.rawHigh === input.activeHigh : null;
+      const cells = [input?.label || `Receiver ${index + 1}`, input?.gpio ?? '—',
+        known ? (input.rawHigh ? 'HIGH' : 'LOW') : 'UNKNOWN',
+        typeof input?.activeHigh === 'boolean' ? (input.activeHigh ? 'HIGH' : 'LOW') : '—',
+        known ? (asserted ? 'YES' : 'NO') : 'UNKNOWN',
+        !input ? 'UNKNOWN' : !input.enabled ? 'DISABLED' : !known ? 'UNKNOWN' :
+          input.qualifying ? `${input.locked ? 'Releasing' : 'Acquiring'} · ${Math.ceil(number(input.remainingMs))} ms` :
+          input.locked ? 'QUALIFIED' : 'INACTIVE',
+        input ? `ATEM ${input.source}` : '—'];
+      const row = document.createElement('tr');
+      cells.forEach((value) => {
+        const cell = document.createElement('td');
+        cell.textContent = String(value);
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    }
+    const arduino = status?.arduino;
+    $('gpio-transport').textContent = !state.reachable ? 'Controller unavailable; input readings are unknown.' :
+      arduino ? [`USB: ${arduino.device || 'device not reported'}`, arduino.fresh ? 'Current' : 'UNKNOWN',
+        arduino.ageMs == null ? 'No snapshot age available' : `Last snapshot ${arduino.ageMs} ms ago`,
+        arduino.error || ''].filter(Boolean).join(' · ') : 'Direct ESP32 GPIO sampling; receiver power and cable integrity are not independently detected.';
   }
 
   function renderEvents(events) {

@@ -12,10 +12,12 @@ Both use the same arbitration, Program coordinator, ATEM protocol code and local
 web dashboard. The dashboard provides manual switching, actual Program/Preview
 feedback, live alarm status and persistent configuration.
 
-This installation uses **Harmonic ProView 7100** receivers. Their documented GPI
+The current wiring procedure targets **Harmonic ProView 7000** receivers; the earlier
+**7100** compatibility review is retained for installations using that model. Their GPI
 outputs are configurable **dry relay contacts**, so the input interface must sense
-contacts using its own supply. See the [ProView compatibility and monitoring
-review](docs/receivers/harmonic-proview-7100.md) before wiring or arming automation.
+contacts using its own supply. Start with the [ProView 7000 GPIO and firmware-specific
+SNMP procedure](docs/receivers/proview-7000-commissioning.md) before wiring or arming
+automation. The 7000's 9-pin and 7100's 15-pin GPI connectors are not interchangeable.
 
 The configured receiver alarm must represent valid decoded video. Video connects
 directly from each receiver to the ATEM; the selected controller handles alarm inputs and
@@ -187,6 +189,8 @@ these checks, both ESP32 firmware builds and the onboard Arduino compile check. 
 | Onboard Arduino input firmware | [firmware/lattepanda-inputs](firmware/lattepanda-inputs) |
 | Field wiring and board selection | [docs/hardware.md](docs/hardware.md) |
 | ProView 7100 contacts, video/RF compatibility and proposed network monitoring | [docs/receivers/harmonic-proview-7100.md](docs/receivers/harmonic-proview-7100.md) |
+| ProView 7000 pinout, GPIO diagnostics, firmware identification and SNMP collection procedure | [docs/receivers/proview-7000-commissioning.md](docs/receivers/proview-7000-commissioning.md) |
+| Per-receiver GPIO truth table and firmware-specific SNMP evidence worksheet | [docs/receivers/proview-evidence-template.md](docs/receivers/proview-evidence-template.md) |
 | ProView firmware collection and ordered implementation checklist | [docs/receivers/proview-next-steps.md](docs/receivers/proview-next-steps.md) |
 | Build, network setup, commissioning | [docs/deployment.md](docs/deployment.md) |
 | Timer and selection semantics | [docs/behavior.md](docs/behavior.md) |

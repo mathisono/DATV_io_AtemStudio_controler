@@ -89,7 +89,27 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
       assert.notEqual(get('automation-reason').textContent, reason, `Operator text replaces ${reason}`);
       assert.match(get('automation-reason').textContent, / /);
     }
-    assert.match(document.querySelector('.map-active-high').closest('label').textContent, /GPIO HIGH means locked/);
+    assert.match(document.querySelector('.map-active-high').closest('label').textContent, /GPIO HIGH means asserted/);
+    const diagnostic = (row, column) => get('gpio-diagnostics').rows[row].cells[column].textContent;
+    assert.equal(get('gpio-diagnostics').rows.length, 6);
+    assert.equal(diagnostic(0, 2), 'HIGH');
+    assert.equal(diagnostic(0, 4), 'YES');
+    assert.equal(diagnostic(0, 5), 'QUALIFIED');
+    assert.equal(get('gpio-diagnostics').querySelectorAll('img').length, 0, 'Diagnostics escape receiver labels');
+    status.inputs[2].activeHigh = false;
+    status.inputs[2].qualifying = true;
+    status.inputs[2].remainingMs = 500;
+    status.inputs[5].activeHigh = false;
+    await refresh();
+    assert.equal(diagnostic(2, 2), 'LOW');
+    assert.equal(diagnostic(2, 4), 'YES', 'Active-low electrical state is asserted before qualification');
+    assert.equal(diagnostic(2, 5), 'Acquiring · 500 ms');
+    assert.equal(diagnostic(5, 4), 'YES', 'Disabled input can still be electrically asserted');
+    assert.equal(diagnostic(5, 5), 'DISABLED');
+    document.querySelector('.map-active-high').click();
+    await refresh();
+    assert.equal(diagnostic(0, 3), 'HIGH', 'Unsaved polarity does not affect diagnostic interpretation');
+    get('discard-settings').click();
 
     document.querySelectorAll('.input-card')[2].querySelector('[data-action="program"]').click();
     await settle();
@@ -148,6 +168,7 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.ok([...document.querySelectorAll('[data-action]')].every((button) => button.disabled), 'ATEM disconnection disables all manual switcher commands');
     assert.equal(document.querySelectorAll('.tally.active').length, 0, 'Stale tally indicators are removed');
     assert.equal(get('settings-fields').disabled, false, 'Local setup remains usable when the ATEM is disconnected');
+    assert.equal(diagnostic(0, 2), 'HIGH', 'ATEM loss does not invalidate GPIO diagnostics');
     status.atem.connected = true;
     await refresh();
     unavailable = true;
@@ -156,6 +177,9 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.equal(get('settings-fields').disabled, true, 'Controller loss disables configuration writes');
     assert.equal(document.querySelectorAll('.tally.active').length, 0);
     assert.match(get('program-feedback').textContent, /UNAVAILABLE/);
+    assert.equal(diagnostic(0, 2), 'UNKNOWN', 'Controller loss invalidates old GPIO levels');
+    assert.equal(diagnostic(0, 4), 'UNKNOWN');
+    assert.equal(document.querySelector('.lock-badge').textContent, 'UNKNOWN');
 
     unavailable = false;
     status.csrfToken = 'fixture-token-b';
@@ -174,12 +198,14 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.equal(field('wifiPassword').disabled, true);
     assert.equal(get('restart-controller').closest('.restart-panel').hidden, true);
     assert.match(get('arduino-status').textContent, /unknown/);
+    assert.equal(diagnostic(0, 4), 'UNKNOWN');
     assert.equal(document.querySelector('[data-action="program"]').disabled, false, 'Manual ATEM control still works without Arduino');
     status.arduino.fresh = true;
     status.inputs.forEach((input) => { input.known = true; input.rawHigh = true; input.locked = true; });
     await refresh();
     assert.equal(get('resume-auto').disabled, false, 'Recovered inputs allow explicit rearming');
     assert.equal(status.mode, 'manual', 'Recovery does not arm from the browser');
+    assert.equal(diagnostic(0, 4), 'YES');
     delete status.capabilities;
     delete status.arduino;
     await refresh();
