@@ -27,6 +27,12 @@ an appropriate non-2xx status. Authentication failures use the browser's Basic
 authentication challenge. A disconnected/busy command is rejected rather than
 stored for later execution.
 
+On Mint, [monitor-only startup](lattepanda.md#debug-with-atem-software-control)
+reports `capabilities.monitorOnly: true` with `mode: "manual"`. Authenticated
+`POST /api/action` and `POST /api/mode` return HTTP 409 even with a valid token.
+`POST /api/config` can change local settings but cannot exit monitor mode.
+Restart the host process without that option to permit switching.
+
 ## Manual actions
 
 ```json

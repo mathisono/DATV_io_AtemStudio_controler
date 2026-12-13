@@ -64,7 +64,7 @@
     </section>
 
     <section id="view-setup" aria-label="Controller setup" hidden>
-      <div class="notice subtle">Saving settings pauses automatic routing. After checking your settings, return to Control and select Resume auto.</div>
+      <div class="notice subtle" id="setup-routing-note">Waiting for controller status.</div>
       <section class="panel diagnostics-panel" aria-labelledby="gpio-heading">
         <div class="settings-heading"><h2 id="gpio-heading">GPIO diagnostics</h2><p>Live readings use saved settings. Asserted means the reported level matches the configured polarity; qualified also applies enable and acquire/release timing. Neither confirms decoded video independently. On Arduino, reported levels include its 20 ms input filter.</p></div>
         <p id="gpio-transport" class="feedback-note">Waiting for controller status.</p>

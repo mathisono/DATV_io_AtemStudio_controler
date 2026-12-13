@@ -113,7 +113,7 @@
   function updateAvailability() {
     const status = state.status;
     const canWrite = state.reachable && Boolean(status && status.csrfToken) && !state.busy && !state.reauthRequired;
-    const canControl = canWrite && Boolean(status.atem && status.atem.connected);
+    const canControl = canWrite && !status.capabilities?.monitorOnly && Boolean(status.atem?.connected);
     const atem = status?.atem || {};
     const direct = atem.transport === 'RS-422';
     const limit = atem.maxSource ?? ATEM_INPUT_COUNT;
@@ -327,9 +327,17 @@
     }
     const automatic = status.automatic || {};
     const isAuto = status.mode === 'auto';
-    $('mode-badge').textContent = isAuto ? 'ARMED' : 'PAUSED';
+    const monitorOnly = status.capabilities?.monitorOnly === true;
+    $('mode-badge').textContent = monitorOnly ? 'MONITOR ONLY' : isAuto ? 'ARMED' : 'PAUSED';
     $('mode-badge').className = `badge ${isAuto ? 'good' : 'warning'}`;
-    $('automation-reason').textContent = Object.hasOwn(automaticReasonText, automatic.reason) ? automaticReasonText[automatic.reason] : automatic.reason || (isAuto ? 'Monitoring receiver locks.' : 'Manual control. Resume auto when ready.');
+    const reason = Object.hasOwn(automaticReasonText, automatic.reason)
+      ? automaticReasonText[automatic.reason] : automatic.reason;
+    $('automation-reason').textContent = monitorOnly
+      ? 'Use ATEM Software Control to switch. This dashboard shows feedback only.'
+      : reason || (isAuto ? 'Monitoring receiver locks.' : 'Manual control. Resume auto when ready.');
+    $('setup-routing-note').textContent = monitorOnly
+      ? 'Monitor only: you can edit local settings. Restart without monitor mode to enable switcher controls.'
+      : 'Saving settings pauses automatic routing. After checking your settings, return to Control and select Resume auto.';
     const eligible = number(automatic.eligibleCount);
     $('eligible-count').textContent = `${eligible} eligible ${eligible === 1 ? 'input' : 'inputs'}`;
     const remaining = number(automatic.remainingMs);

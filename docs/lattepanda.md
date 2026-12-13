@@ -131,6 +131,58 @@ The shared dashboard hides ESP32 Wi-Fi/hostname/reboot controls on Linux. Use Mi
 to configure networking. Switching settings and password changes apply immediately;
 they do not reboot Linux. Restart the service with `systemctl` when required.
 
+## Debug with ATEM Software Control
+
+Use a small Ethernet switch on the bench. Connect all three devices to it
+so the laptop and LattePanda each talk directly to the ATEM. No router or
+RS-422 cable is needed. Example static addresses on an isolated network:
+
+| Device | Address (mask 255.255.255.0) | Role |
+| --- | --- | --- |
+| LattePanda / Mint | `192.168.50.1` | Receiver inputs and dashboard |
+| ATEM 1 M/E Production Studio 4K | `192.168.50.2` | Switcher Control Ethernet port |
+| Windows PC or Mac | `192.168.50.3` | ATEM Setup and ATEM Software Control |
+
+1. Use **ATEM Setup** over USB from the laptop to check the switcher's existing
+   IP. Keep it if suitable and adapt the example addresses to match. See the
+   [Blackmagic network setup guide](https://documents.blackmagicdesign.com/UserManuals/ATEM_Production_Studio_Switchers_Manual.pdf?_v=1733817610000#page=22).
+2. Connect **ATEM Software Control** to the switcher IP. Confirm normal control
+   with the LattePanda service stopped. Select HDMI for input 1 and verify the
+   Pi and SDI 2–7 in multiview. Keep Program off air during testing.
+3. After the Mint build and configuration above, start **one** controller using
+   the Ethernet default. Leave `DATV_ATEM_SERIAL` unset. If already installed
+   as a service, use the service option below instead of a second process.
+
+```sh
+python3 linux/controller.py --config config.local.json --monitor-only --bind 192.168.50.1
+```
+
+For the installed service, put `DATV_MONITOR_ONLY=1` and `DATV_BIND=192.168.50.1`
+on separate lines in `/etc/default/datv-atem` and run `sudo systemctl restart datv-atem`.
+Use this bind address only on the isolated control LAN. To view the dashboard
+on Mint alone, omit the bind setting and use `http://127.0.0.1:8080/`.
+
+4. On the laptop, open **http://192.168.50.1:8080/** beside ATEM Software
+   Control. Check **MONITOR ONLY**. In **Setup**, enter the same **switcher IP**
+   (`192.168.50.2`) and save. Confirm the ATEM link shows Connected.
+5. From Blackmagic, select Preview 2, mix from the Pi to 2, then operate DSK 1
+   and DSK 2 separately. Compare both buses and key tallies on the dashboard
+   against the panel. Check each receiver under **Setup → GPIO diagnostics**.
+   A lock should update the dashboard without taking Program.
+6. Unplug only the LattePanda's Ethernet cable. The laptop should still control
+   the ATEM. Reconnect and verify fresh feedback and **MONITOR ONLY**.
+
+Monitor mode allows local Setup changes and ATEM session acknowledgments.
+It blocks switcher commands and arming at the server, even after a settings save
+or reconnection. Ordinary **Pause auto** still permits manual switching.
+
+To test our controls, restart without `--monitor-only` or remove
+`DATV_MONITOR_ONLY` and restart the service. Confirm **PAUSED**. Test Preview
+first and verify it in Blackmagic. Leave **Pause automatic routing when another
+controller changes Program** enabled. That option detects unexpected Program
+changes, not Preview or keyer operations. Explicitly pause Auto before taking
+over from the laptop. Use **Resume auto** only after testing the alarm mapping.
+
 ## Start as a service
 
 Build the shared library first, then perform this initial installation from the

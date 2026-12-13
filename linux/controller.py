@@ -28,7 +28,9 @@ class ControlError(Exception):
         self.status, self.message = status, message
 
 class Controller:
-    def __init__(self, config, config_path, clock=time.monotonic, atem_serial=None, dsk2_ethernet=False):
+    def __init__(self, config, config_path, clock=time.monotonic, atem_serial=None,
+                 dsk2_ethernet=False, monitor_only=False):
+        self.monitor_only = monitor_only
         self.clock = clock
         self.started = clock()
         self.lock = threading.RLock()
@@ -47,7 +49,8 @@ class Controller:
         self.native.configure(config, self.now_ms())
         self.last_program = None
         self.last_locks = None
-        self.log("Controller ready; automatic routing starts paused")
+        self.log("Monitor only: switcher commands and automatic routing disabled" if monitor_only
+                 else "Controller ready; automatic routing starts paused")
 
     def _remote_take(self, source):
         try:
@@ -177,7 +180,7 @@ class Controller:
         return {
             "csrfToken": self.csrf, "uptimeMs": int((self.clock()-self.started)*1000),
             "mode": "auto" if s.automatic else "manual", "board": "LattePanda 3 Delta / Linux",
-            "capabilities": {"osNetworking": True, "restart": False},
+            "capabilities": {"osNetworking": True, "restart": False, "monitorOnly": self.monitor_only},
             "network": {"link": self.sock is not None, "ip": ip, "interface": "Linux networking"},
             "arduino": {"fresh": fresh, "device": self.serial.path,
                         "error": self.serial.error,
@@ -196,6 +199,10 @@ class Controller:
             "events": list(self.events), "config": settings.public(self.config)}
 
     def mutate(self, path, body):
+        # A startup-only interlock: Setup can change local settings, but neither
+        # the dashboard nor an API client can arm or switch on either transport.
+        if self.monitor_only and path in ("/api/mode", "/api/action"):
+            raise ControlError(409, "Monitor only: restart without monitor mode to control the ATEM")
         now = self.now_ms()
         self.check_stale()
         if path == "/api/mode":
@@ -247,7 +254,8 @@ class Controller:
                 self.connect_udp(self.clock())
             if password_changed:
                 self.csrf = secrets.token_hex(24)
-            self.log("Settings saved; verify input qualification before resuming Auto")
+            self.log("Settings saved; monitor only remains active" if self.monitor_only
+                     else "Settings saved; verify input qualification before resuming Auto")
             return {"ok": True, "rebootRequired": False, "reauthRequired": password_changed,
                     "message": "Settings saved and applied. Automatic routing is paused."}
         raise ControlError(404, "Not found")
@@ -382,6 +390,11 @@ def main():
     parser.add_argument("--config", type=Path, default=Path("config.local.json"))
     parser.add_argument("--bind", default=os.environ.get("DATV_BIND", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("DATV_PORT", "8080")))
+    monitor = os.environ.get("DATV_MONITOR_ONLY", "0")
+    if monitor not in ("0", "1"):
+        parser.error("DATV_MONITOR_ONLY must be 0 or 1")
+    parser.add_argument("--monitor-only", action="store_true", default=monitor == "1",
+                        help="Track ATEM feedback and GPIO while blocking switcher commands and automatic routing")
     parser.add_argument("--atem-serial", default=os.environ.get("DATV_ATEM_SERIAL"),
                         help="USB RS-422 device connected to the ATEM REMOTE port (GVG100)")
     parser.add_argument("--dsk2-ethernet", action="store_true", default=os.environ.get("DATV_DSK2_ETHERNET") == "1",
@@ -403,7 +416,7 @@ def main():
     with open(str(args.config) + ".lock", "a") as instance_lock:
         fcntl.flock(instance_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         controller = Controller(config, args.config, atem_serial=args.atem_serial,
-                                dsk2_ethernet=args.dsk2_ethernet)
+                                dsk2_ethernet=args.dsk2_ethernet, monitor_only=args.monitor_only)
         server = None
         stopped = threading.Event()
         try:

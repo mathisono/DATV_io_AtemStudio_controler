@@ -1,5 +1,6 @@
 """Host integration tests: real shared core, PTY serial, loopback UDP and HTTP."""
 import base64
+from contextlib import contextmanager
 import copy
 import http.client
 import json
@@ -235,7 +236,8 @@ class HostIntegration(unittest.TestCase):
             server.server_close()
             thread.join()
 
-    def test_real_serial_and_udp_flow_with_host_stall(self):
+    @contextmanager
+    def connected_bench(self):
         master, slave = pty.openpty()
         peer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         peer.bind(("127.0.0.1", 9910))
@@ -262,6 +264,57 @@ class HostIntegration(unittest.TestCase):
             self.assertFalse(inputs[1]["rawHigh"])
             self.assertTrue(inputs[1]["asserted"])
             self.assertTrue(inputs[1]["locked"])
+            yield peer, address
+        finally:
+            peer.close()
+            os.close(master)
+            os.close(slave)
+
+    def test_monitor_tracks_external_panel_without_competing_for_program(self):
+        self.controller.close()
+        self.controller = c = Controller(self.config, self.path, clock=lambda: self.now, monitor_only=True)
+        # Saving local settings cannot release the startup interlock.
+        config = settings.public(self.config)
+        config.update(respectExternalControl=False, monitorOnly=False)
+        c.mutate("/api/config", config)
+        with self.connected_bench() as (peer, address):
+            self.assertTrue(c.status()["capabilities"]["monitorOnly"])
+            self.assertEqual(c.status()["atem"]["program"], 1)
+            for path, body in (("/api/mode", {"mode": "auto"}),
+                               ("/api/action", {"action": "program", "source": 3}),
+                               ("/api/action", {"action": "preview", "source": 1}),
+                               ("/api/action", {"action": "mix", "source": 3}),
+                               ("/api/action", {"action": "dsk2_auto"})):
+                with self.assertRaises(ControlError) as error:
+                    c.mutate(path, body)
+                self.assertEqual(error.exception.status, 409)
+                self.assertIn("Monitor only", error.exception.message)
+            # A different panel changes the switcher while Receiver 2 is locked.
+            update = (block("PrgI", bytes([0, 0, 0, 7])) + block("PrvI", bytes([0, 0, 0, 1])) +
+                      block("DskS", bytes([0, 0, 0, 0, 0])) + block("DskS", bytes([1, 1, 0, 0, 0])))
+            peer.sendto(packet(1, 0x8001, 2, update), address)
+            self.now = .04
+            c.tick()
+            state = c.status()
+            self.assertEqual(state["mode"], "manual")
+            atem = state["atem"]
+            self.assertEqual((atem["program"], atem["preview"]), (7, 1))
+            self.assertEqual([key["onAir"] for key in atem["dsk"]], [False, True])
+            self.assertEqual(atem["pendingCommands"], 0)
+            peer.setblocking(False)
+            acks = []
+            while True:
+                try:
+                    data = peer.recv(2048)
+                except BlockingIOError:
+                    break
+                self.assertEqual((len(data), data[0] >> 3), (12, 0x10), "Expected only session ACKs")
+                acks.append(struct.unpack_from("!H", data, 4)[0])
+            self.assertIn(2, acks, "Still acknowledges the other panel's changes")
+
+    def test_real_serial_and_udp_flow_with_host_stall(self):
+        c = self.controller
+        with self.connected_bench() as (peer, _):
             c.mutate("/api/mode", {"mode": "auto"})
             self.now = .03
             c.tick()
@@ -289,10 +342,6 @@ class HostIntegration(unittest.TestCase):
                     self.assertNotEqual(data[16:20], b"CPgI", "No stale Program retries after host stall")
                 except BlockingIOError:
                     break
-        finally:
-            peer.close()
-            os.close(master)
-            os.close(slave)
 
     def test_validation_retains_serial_identity_and_rejects_bad_config(self):
         valid = settings.public(self.config)

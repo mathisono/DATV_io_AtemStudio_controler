@@ -4,7 +4,9 @@ Two maintained deployment targets watch six DVB-S2 receiver lock/alarm inputs an
 switch Program on **M/E 1 of the Blackmagic ATEM 1 M/E Production Studio 4K**:
 
 - **LattePanda 3 Delta / Linux Mint**, using the onboard Arduino over internal USB.
-  Start with the [LattePanda deployment guide](docs/lattepanda.md).
+  Start with the [LattePanda deployment guide](docs/lattepanda.md). For initial
+  setup, [run alongside ATEM Software Control](docs/lattepanda.md#debug-with-atem-software-control)
+  with `--monitor-only` to watch GPIO and switcher feedback without taking control.
 - **ESP32**, retaining the Olimex Ethernet and generic Wi-Fi firmware builds below.
 
 Both use the same arbitration, Program coordinator, ATEM protocol code and local
