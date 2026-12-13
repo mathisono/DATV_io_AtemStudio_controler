@@ -18,7 +18,6 @@ sys.path.insert(0, str(ROOT / "linux"))
 from controller import Controller, Server, ControlError
 from native import Native
 from serial_inputs import SerialInputs
-from serial_control import SerialControl
 import settings
 
 def packet(flags, session, sequence=0, payload=b"", ack=0):
@@ -82,52 +81,6 @@ class NativeIntegration(unittest.TestCase):
         self.assertTrue(self.core.call("action", 0, 1, 5))
         self.assertEqual(self.packets[-1][16:24], b"CPgI" + bytes([0, 0, 0, 1]))
         self.assertFalse(self.core.call("action", 0, 11, 6))
-
-    def test_serial_frames_and_operator_precedence(self):
-        def line(data, when):
-            replies = [self.core.call("serial_byte", byte, when) for byte in data]
-            return [reply for reply in replies if reply]
-
-        self.assertEqual(line(b"PGM 3\n", 0), [b"ERR OFFLINE"])
-        handshake(self.core, program=2)
-        self.core.call("inputs", 62, 1, 4)
-        self.assertTrue(self.core.call("mode", 1, 5))
-        before = len(self.packets)
-        for bad in (b"PGM", b"PGM 11", b"PGM -1", b"PVW 1x", b"PGM 2\x00", b"DSK3 ON",
-                    b"DSK1 ON extra", b"DSK1 AUTO", b"MIX 1 0", b"MIX 2 251", b"MIX 7",
-                    b"X" * 50 + b"PGM 1"):
-            self.assertTrue(line(bad + b"\r\n", 6)[0].startswith(b"ERR "), bad)
-        self.assertEqual(len(self.packets), before)
-        self.assertTrue(self.core.status().automatic)
-        self.assertEqual(line(b"pvw 10\r\n", 7), [b"OK SENT"])
-        self.assertEqual(self.packets[-1][16:], b"CPvI" + bytes([0, 0, 0, 10]))
-        self.assertTrue(self.core.status().automatic)
-        ack = packet(16, 0x8001, ack=1)
-        self.core.call("receive", ack, len(ack), 8)
-        self.assertEqual(line(b"PGM ", 9), [])
-        self.assertEqual(line(b"7\n", 10), [b"OK SENT"])
-        self.assertFalse(self.core.status().automatic)
-        self.assertEqual(self.packets[-1][16:], b"CPgI" + bytes([0, 0, 0, 7]))
-        self.assertIn(b"PGM 2 PVW 2", line(b"STATUS\r", 11)[0])  # No optimistic tally.
-        self.assertEqual(line(b"PGM 1", 12), [])
-        handshake(self.core, 15)
-        self.assertEqual(line(b"\n", 20), [b"ERR FRAME"])
-        self.assertEqual(line(b"PGM 1", 21), [])
-        self.assertEqual(line(b"\n", 2030), [b"ERR FRAME"])
-
-    def test_serial_cannot_compete_with_unacknowledged_auto_take(self):
-        handshake(self.core)
-        self.core.call("inputs", 61, 1, 4)
-        self.core.call("mode", 1, 5)
-        self.core.call("tick", 6)
-        self.assertEqual(self.core.status().pending, 1)
-        before = len(self.packets)
-        for byte in b"PGM 7\n":
-            response = self.core.call("serial_byte", byte, 7)
-        self.assertEqual(response, b"ERR RECONNECT")
-        self.assertFalse(self.core.status().automatic)
-        self.assertFalse(self.core.status().connected)
-        self.assertEqual(len(self.packets), before)
 
     def test_stale_inputs_cancel_unacked_take_and_require_rearm(self):
         handshake(self.core)
@@ -281,69 +234,6 @@ class HostIntegration(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
-
-    def test_operator_tty_to_atem_udp_and_feedback(self):
-        master, slave = pty.openpty()
-        self.addCleanup(os.close, master)
-        self.addCleanup(os.close, slave)
-        os.set_blocking(master, False)
-        path = os.ttyname(slave)
-        with self.assertRaises(ValueError):
-            SerialControl(path, path, lambda _: None)
-        c = self.controller
-        c.operator = SerialControl(path, c.serial.path, c.log)
-        peer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.addCleanup(peer.close)
-        peer.bind(("127.0.0.1", 9910))
-        peer.settimeout(1)
-        c.config["atemIp"] = "127.0.0.1"
-        c.tick()
-        hello, address = peer.recvfrom(2048)
-        peer.sendto(packet(2, struct.unpack_from("!H", hello, 2)[0], payload=b"\x02"+bytes(7)), address)
-        state = (block("PrgI", bytes([0,0,0,1])) + block("PrvI", bytes([0,0,0,2])) +
-                 block("TrPs", bytes(8)) + block("_ver", bytes([0,2,0,29])) +
-                 block("DskP", bytes(20)) + block("DskP", bytes([1])+bytes(19)) +
-                 block("DskS", bytes(8)) + block("DskS", bytes([1])+bytes(7)) + block("InCm"))
-        peer.sendto(packet(1, 0x8001, 1, state), address)
-        self.now = .02
-        c.tick()
-        self.assertFalse(c.status()["arduino"]["fresh"])
-
-        def send(data):
-            os.write(master, data)
-            self.now += .01
-            c.tick()
-            return os.read(master, 128)
-
-        def take_packet():
-            for _ in range(8):
-                data = peer.recv(2048)
-                if len(data) > 12:
-                    return data[12:]
-            self.fail("No ATEM command")
-
-        self.assertEqual(send(b"MIX 7\r\n"), b"OK SENT\r\n")
-        self.assertEqual(take_packet(), block("CPvI", bytes([0,0,0,7])) +
-                         block("CTTp", bytes([3,0,0,1])) + block("DAut", bytes(4)))
-        peer.sendto(packet(16, 0x8001, ack=1), address)
-        peer.sendto(packet(1, 0x8001, 2, block("PrgI", bytes([0,0,0,7]))), address)
-        self.assertEqual(send(b"DSK2 ON\n"), b"OK SENT\r\n")
-        self.assertEqual(take_packet(), block("CDsL", bytes([1,1,0,0])))
-        self.assertFalse(c.status()["atem"]["dsk"][1]["onAir"])
-        peer.sendto(packet(16, 0x8001, ack=2), address)
-        peer.sendto(packet(1, 0x8001, 3, block("DskS", bytes([1,1])+bytes(6))), address)
-        self.assertIn(b"PGM 7 PVW 2 TRANS 0 DSK1 OFF DSK2 ON", send(b"STATUS\n"))
-        self.assertTrue(c.status()["atem"]["dsk"][1]["onAir"])
-        self.assertEqual(send(b"DSK1 AUTO\n"), b"OK SENT\r\n")
-        self.assertEqual(take_packet(), block("DDsA", bytes(4)))
-        peer.sendto(packet(16, 0x8001, ack=3), address)
-        peer.sendto(packet(1, 0x8001, 4, block("DskP", bytes([1,1])+bytes(18))), address)
-        self.assertEqual(send(b"MIX 3 25\n"), b"ERR DSK_TIED\r\n")
-        os.write(master, b"PGM 1\n")
-        self.now += 1.2
-        c.tick()
-        self.assertEqual(c.status()["atem"]["pendingCommands"], 0)
-        self.assertIn(b"PGM 7", send(b"STATUS\n"))
 
     def test_real_serial_and_udp_flow_with_host_stall(self):
         master, slave = pty.openpty()

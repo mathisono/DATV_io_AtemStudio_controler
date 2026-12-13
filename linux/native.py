@@ -4,6 +4,7 @@ from pathlib import Path
 
 U = C.c_uint32
 SEND = C.CFUNCTYPE(C.c_bool, C.c_void_p, C.POINTER(C.c_uint8), C.c_size_t)
+REMOTE_TAKE = C.CFUNCTYPE(C.c_bool, U)
 LOG = C.CFUNCTYPE(None, C.c_char_p)
 
 class Config(C.Structure):
@@ -28,8 +29,7 @@ class Native:
             "inputs": ([C.c_void_p, U, U, U], None), "tick": ([C.c_void_p, U], None),
             "restart_due": ([C.c_void_p, U], U), "mode": ([C.c_void_p, U, U], U),
             "action": ([C.c_void_p, U, U, U], U),
-            "serial_reset": ([C.c_void_p], None),
-            "serial_byte": ([C.c_void_p, C.c_uint8, U], C.c_char_p),
+            "remote": ([C.c_void_p, REMOTE_TAKE, U, U, U, U, U], None),
             "status": ([C.c_void_p, C.POINTER(Status)], None),
             "text": ([C.c_void_p, U], C.c_char_p),
         }

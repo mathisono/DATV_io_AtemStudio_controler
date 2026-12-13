@@ -33,7 +33,16 @@ stored for later execution.
 {"action":"program","source":2}
 ```
 
-`program` and `preview` accept an integer `source` from 0 (Black) through 10.
+`program`, `preview` and `mix` accept an integer `source` from 0 (Black) through 10
+over Ethernet, or through 8 over [direct RS-422](serial-control.md). `mix`
+targets the specified Preview source, selects background MIX and uses the
+switcher’s current rate. Untie both downstream keys first.
+
+`dsk1_on`, `dsk1_off`, `dsk1_auto` and the corresponding `dsk2_*` actions
+operate preconfigured keys. AUTO fades a key in or out. DSK 2 requires
+Ethernet; in direct mode explicitly enable `--dsk2-ethernet`. The controller
+rejects generic `cut`, `auto` and `ftb` in direct mode.
+
 Use ATEM input numbers, not receiver numbers: 1 is Raspberry Pi HDMI,
 2–7 are the six receivers by default, and 8–10 are spare SDI inputs.
 `cut`, `auto`, and `ftb` do not take a source. All actions except `preview` pause
@@ -84,9 +93,9 @@ The status object contains:
 - `network`: uplink address/interface/link plus setup AP address and SSID if active.
 - `atem`: configured/connected flags, actual Program and Preview source IDs,
   transition/FTB feedback, product/version, transport status and error counters.
-  `atem.dsk` is a two-entry array in DSK 1, DSK 2 order. Each entry is
-  `{"onAir":true,"inTransition":false}` or `null` if feedback is unavailable.
-  [Serial operation](serial-control.md) uses the same switcher feedback.
+  `transport` identifies Ethernet or RS-422; `maxSource` is 8 for RS-422.
+  `dsk` contains DSK 1 and 2 feedback in order. Each item is `null` if
+  unavailable, otherwise an object with `onAir` and `inTransition` booleans.
   Program/Preview are `null` without synchronized feedback. Product/version can
   remain diagnostic historical data after loss of connectivity.
 - `automatic`: desired source, reason code, qualified count, policy time remaining.

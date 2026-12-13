@@ -7,7 +7,6 @@
 #include <esp_timer.h>
 #include <esp_mac.h>
 #include <AtemClient.h>
-#include <SerialControl.h>
 #include "Arbitration.h"
 #include "ProgramCoordinator.h"
 #include "BoardProfile.h"
@@ -19,13 +18,6 @@ Settings settings;
 datv::Arbitration controller(datv::ArbitrationConfig{});
 datv::ProgramCoordinator programCoordinator;
 AtemClient atemClient;
-datv::SerialControl serialControl;
-// Commission with the normal image, then dedicate UART0 to a trusted operator.
-#ifdef DATV_SERIAL_CONTROL
-constexpr bool operatorPort = true;
-#else
-constexpr bool operatorPort = false;
-#endif
 WebServer server(80);
 
 struct Event { uint32_t uptimeMs = 0; char message[112]{}; };
@@ -46,7 +38,7 @@ void logEvent(const String& text) {
   strlcpy(entry.message, text.c_str(), sizeof(entry.message));
   eventHead = (eventHead + 1) % events.size();
   eventCount = min(eventCount + 1, events.size());
-  if (!operatorPort) Serial.printf("[%lu] %s\n", static_cast<unsigned long>(entry.uptimeMs), entry.message);
+  Serial.printf("[%lu] %s\n", static_cast<unsigned long>(entry.uptimeMs), entry.message);
 }
 
 bool ethernetReady() { return board::ethernet && ETH.linkUp() && static_cast<uint32_t>(ETH.localIP()) != 0; }
@@ -70,23 +62,6 @@ bool pauseAutomatic(const String& why) {
     logEvent("Unacknowledged commands abandoned; reconnecting ATEM");
   }
   return abandonUnacked;
-}
-
-void pollOperator() {
-  // Leave room for one full reply; never wait for more input or TX space.
-  for (unsigned i = 0; i < 128 && Serial.available() && Serial.availableForWrite() >= 102; ++i) {
-    const int ch = Serial.read();
-    if (ch < 0) break;
-    const char* reply = serialControl.feed(static_cast<uint8_t>(ch), millis(),
-        atemClient.session(), controller.automatic(),
-        [](void*, uint32_t) { pauseAutomatic("Serial on-air action; automation paused"); }, nullptr);
-    if (!reply) continue;
-    Serial.println(reply);
-    if (!strcmp(reply, "OK SENT")) {
-      ++acceptedCommands;
-      logEvent(String("Serial: ") + serialControl.lastLine());
-    } else if (!strcmp(reply, "ERR NOT_SENT")) ++applicationErrors;
-  }
 }
 
 void startSetupAp() {
@@ -277,6 +252,7 @@ void sendStatus() {
   switcher["inTransition"] = atemClient.connected() && state.transitionValid && state.inTransition;
   if (atemClient.connected() && state.fadeToBlackValid) switcher["fadeToBlack"] = state.fadeToBlack;
   else switcher["fadeToBlack"] = nullptr;
+  switcher["transport"] = "Ethernet";
   auto keys = switcher.createNestedArray("dsk");
   for (const auto& key : state.dsk) {
     if (!atemClient.connected() || !key.valid) { keys.add(nullptr); continue; }
@@ -353,11 +329,14 @@ void manualAction() {
   DynamicJsonDocument doc(512);
   if (!writeRequest(doc)) return;
   String action = doc["action"].as<String>();
-  if (action != "program" && action != "preview" && action != "cut" && action != "auto" && action != "ftb") {
+  const bool hasSource = action == "program" || action == "preview" || action == "mix";
+  const bool keyAction = action == "dsk1_on" || action == "dsk1_off" || action == "dsk1_auto" ||
+                         action == "dsk2_on" || action == "dsk2_off" || action == "dsk2_auto";
+  if (!hasSource && !keyAction && action != "cut" && action != "auto" && action != "ftb") {
     jsonError(400, "Unknown ATEM action"); return;
   }
   uint16_t source = 0;
-  if (action == "program" || action == "preview") {
+  if (hasSource) {
     if (!doc["source"].is<uint16_t>() || doc["source"].as<uint16_t>() > datv::kAtemInputCount) {
       jsonError(400, "Source must be Black (0) or input 1–10"); return;
     }
@@ -368,13 +347,17 @@ void manualAction() {
     jsonError(409, reconnecting ? "Auto paused; previous unacknowledged commands abandoned. ATEM reconnecting: retry after feedback returns." : "ATEM is disconnected; command was not queued");
     return;
   }
-  bool accepted = action == "program" ? atemClient.setProgram(source) :
+  const uint8_t key = keyAction && action[3] == '2' ? 1 : 0;
+  bool accepted = keyAction ? (action.endsWith("_auto") ? atemClient.autoDsk(key) :
+                              atemClient.setDsk(key, action.endsWith("_on"))) :
+                  action == "mix" ? atemClient.mixTo(source) :
+                  action == "program" ? atemClient.setProgram(source) :
                   action == "preview" ? atemClient.setPreview(source) :
                   action == "cut" ? atemClient.cut() :
                   action == "auto" ? atemClient.autoTransition() : atemClient.fadeToBlack();
-  if (!accepted) { ++applicationErrors; jsonError(503, "ATEM command window is busy; command was not queued"); return; }
+  if (!accepted) { ++applicationErrors; jsonError(503, "Command rejected; check pending work, feedback, DSK ties and transitions"); return; }
   ++acceptedCommands;
-  logEvent(String("Manual ATEM action: ") + action + ((action == "program" || action == "preview") ? String(" ") + source : String()));
+  logEvent(String("Manual ATEM action: ") + action + (hasSource ? String(" ") + source : String()));
   jsonOk("Command accepted; on-air indication updates from ATEM feedback");
 }
 
@@ -465,7 +448,7 @@ void setup() {
   snprintf(token, sizeof(token), "%08lx%08lx%08lx%08lx", static_cast<unsigned long>(esp_random()),
            static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()));
   csrfToken = token;
-  if (!operatorPort) Serial.printf("\nDATV ATEM controller\nBoard: %s\nWeb username: admin\nDevice password: %s\nSetup AP: %s\n", board::name, settings.adminPassword.c_str(), apSsid.c_str());
+  Serial.printf("\nDATV ATEM controller\nBoard: %s\nWeb username: admin\nDevice password: %s\nSetup AP: %s\n", board::name, settings.adminPassword.c_str(), apSsid.c_str());
   WiFi.setHostname(settings.hostname.c_str());
   WiFi.setSleep(false);
   if (!settings.wifiSsid.isEmpty()) {
@@ -488,7 +471,6 @@ void loop() {
   atemClient.tick();
   sampleInputs(now);
   observeAtem(now);
-  if (operatorPort) pollOperator();
   runAutomatic(now);
   server.handleClient();
   if (rebootScheduled && static_cast<uint32_t>(millis() - rebootAt) >= 500) ESP.restart();

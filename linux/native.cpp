@@ -2,12 +2,11 @@
 #include <Arbitration.h>
 #include <ProgramCoordinator.h>
 #include <AtemProtocol.h>
-#include <SerialControl.h>
-#include <cstring>
 #include <new>
 
 using Send = bool (*)(void*, const uint8_t*, size_t);
 using Log = void (*)(const char*);
+using RemoteTake = bool (*)(uint32_t);
 
 struct NativeConfig {
   uint32_t acquire, release, interval, policy, conflict, fallback, respectExternal;
@@ -25,25 +24,19 @@ class Core {
  public:
   Core(Send send, Log log) : session(send, nullptr), log_(log) {}
   atem::Session session;
-  datv::SerialControl serial;
+  RemoteTake remoteTake = nullptr;
+  datv::ProgramFeedback remoteFeedback;
   datv::Arbitration arb{datv::ArbitrationConfig{}};
   datv::ProgramCoordinator coordinator;
   datv::ArbitrationConfig config;
   bool fresh = false, restart = false, respectExternal = true;
   uint32_t sent = 0, errors = 0;
 
-  const char* serialByte(uint8_t byte, uint32_t now) {
-    const char* reply = serial.feed(byte, now, session, arb.automatic(),
-        [](void* context, uint32_t time) {
-          static_cast<Core*>(context)->pause(time, "Serial on-air action; automation paused");
-        }, this);
-    if (reply && !strcmp(reply, "OK SENT")) {
-      ++sent;
-      log_(serial.lastLine());
-    } else if (reply && !strcmp(reply, "ERR NOT_SENT")) ++errors;
-    return reply;
+  void reconnect() {
+    if (!remoteTake) coordinator.sessionLost();
+    session.stop();
+    restart = true;
   }
-  void reconnect() { coordinator.sessionLost(); session.stop(); restart = true; }
   void pause(uint32_t now, const char* reason) {
     const bool abandon = datv::ProgramCoordinator::mustAbandonOnPause(
         arb.automatic(), session.pendingCommands());
@@ -53,6 +46,7 @@ class Core {
     if (abandon) reconnect();
   }
   datv::ProgramFeedback feedback() const {
+    if (remoteTake) return remoteFeedback;
     const auto& s = session.state();
     return {session.connected(), s.programValid, s.program,
             s.connectionGeneration, s.transitionValid && s.inTransition,
@@ -83,13 +77,19 @@ class Core {
     const auto decision = coordinator.decide(feedback(), arb.selection().source, now);
     switch (decision.action) {
       case datv::ProgramAction::RestartSession:
-        log_(decision.reason); reconnect(); break;
+        if (remoteTake) pause(now, "RS-422 Program not confirmed; automation paused");
+        else { log_(decision.reason); reconnect(); }
+        break;
       case datv::ProgramAction::PauseUnconfirmed:
         ++errors; pause(now, decision.reason); break;
       case datv::ProgramAction::Request: {
-        const bool accepted = session.setProgram(decision.source, now);
+        const bool accepted = remoteTake ? remoteTake(decision.source) : session.setProgram(decision.source, now);
         coordinator.recordAttempt(decision.source, accepted, now);
-        if (accepted) ++sent; else ++errors;
+        if (accepted) ++sent;
+        else {
+          ++errors;
+          if (remoteTake) pause(now, "RS-422 command failed; automation paused");
+        }
         break;
       }
       default: break;
@@ -117,7 +117,8 @@ void datv_configure(Core* c, const NativeConfig* v, uint32_t now) {
   c->fresh = false;
 }
 void datv_start(Core* c, uint32_t now, uint32_t nonce) {
-  c->coordinator.sessionLost(); c->restart = false; c->session.start(now, nonce);
+  if (!c->remoteTake) c->coordinator.sessionLost();
+  c->restart = false; c->session.start(now, nonce);
 }
 void datv_disconnect(Core* c) { c->reconnect(); }
 void datv_receive(Core* c, const uint8_t* data, size_t size, uint32_t now) {
@@ -126,9 +127,11 @@ void datv_receive(Core* c, const uint8_t* data, size_t size, uint32_t now) {
 void datv_inputs(Core* c, uint32_t mask, uint32_t fresh, uint32_t now) {
   c->inputs(mask, fresh != 0, now);
 }
-void datv_serial_reset(Core* c) { c->serial.reset(); }
-const char* datv_serial_byte(Core* c, uint8_t byte, uint32_t now) {
-  return c->serialByte(byte, now);
+void datv_remote(Core* c, RemoteTake take, uint32_t ready, uint32_t program,
+                 uint32_t generation, uint32_t moving, uint32_t now) {
+  c->remoteTake = take;
+  c->remoteFeedback = {ready != 0, ready != 0, static_cast<uint16_t>(program), generation, moving != 0, 0};
+  if (!ready && c->arb.automatic()) c->pause(now, "RS-422 link lost; automation paused");
 }
 void datv_tick(Core* c, uint32_t now) { c->tick(now); }
 uint32_t datv_restart_due(Core* c, uint32_t now) {
@@ -136,14 +139,15 @@ uint32_t datv_restart_due(Core* c, uint32_t now) {
 }
 uint32_t datv_mode(Core* c, uint32_t automatic, uint32_t now) {
   if (!automatic) { c->pause(now, "Operator paused automatic switching"); return 1; }
-  if (!c->fresh || !c->session.connected() || c->session.pendingCommands()) return 0;
+  if (!c->fresh || !c->feedback().synchronized || c->session.pendingCommands()) return 0;
   if (!c->arb.automatic()) {
     c->coordinator.reset(); c->arb.setAutomatic(true, now);
   }
   return 1;
 }
 uint32_t datv_action(Core* c, uint32_t action, uint32_t source, uint32_t now) {
-  if (action > 4 || source > datv::kAtemInputCount) return 0;
+  // With direct REMOTE active only the explicitly requested DSK 2 supplement uses IP.
+  if (action > 11 || source > datv::kAtemInputCount || (c->remoteTake && action < 9)) return 0;
   if (action != 1) c->pause(now, "Manual on-air action; automation paused");
   bool accepted = false;
   switch (action) {
@@ -152,6 +156,11 @@ uint32_t datv_action(Core* c, uint32_t action, uint32_t source, uint32_t now) {
     case 2: accepted = c->session.cut(now); break;
     case 3: accepted = c->session.autoTransition(now); break;
     case 4: accepted = c->session.fadeToBlack(now); break;
+    case 5: accepted = c->session.mixTo(source, 0, now); break;
+    case 6: case 7: accepted = c->session.setDsk(0, action == 6, now); break;
+    case 8: accepted = c->session.autoDsk(0, now); break;
+    case 9: case 10: accepted = c->session.setDsk(1, action == 9, now); break;
+    case 11: accepted = c->session.autoDsk(1, now); break;
   }
   if (accepted) ++c->sent; else ++c->errors;
   return accepted;

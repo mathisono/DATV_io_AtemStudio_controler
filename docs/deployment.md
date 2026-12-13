@@ -4,10 +4,6 @@ For **LattePanda 3 Delta / Linux Mint** and its onboard Arduino, use the [separa
 
 This firmware runs on the ESP32 and serves its control page locally. The Blackmagic ATEM 1 M/E Production Studio 4K receives commands over Ethernet. The ESP32 does not connect to the ATEM by USB or RS-232, and no computer is required after configuration.
 
-For [optional serial ATEM commands](serial-control.md), commission the standard
-image first. The `-serial` builds dedicate the USB console to operator commands
-and suppress application logs and the commissioning password.
-
 ## 1. Choose the board and input interface
 
 Use the **Olimex ESP32-POE-ISO WROOM** for the wired installation, or the **ESP32-WROOM Wi-Fi development environment** for initial bench work. Read [hardware.md](hardware.md) before attaching receiver alarm outputs. The two environments have different GPIO assignments and default input polarities.

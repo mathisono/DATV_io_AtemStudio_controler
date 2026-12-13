@@ -13,7 +13,7 @@ python3 linux/build.py
 python3 -m unittest discover -s test/linux -v
 npm ci --ignore-scripts
 npm test
-pio run -e esp32-poe-iso -e esp32dev_wifi -e esp32-poe-iso-serial -e esp32dev_wifi-serial
+pio run -e esp32-poe-iso -e esp32dev_wifi
 pio run -d firmware/lattepanda-inputs
 ```
 
@@ -24,11 +24,11 @@ network traffic to a real ATEM. There are 27 native scenario groups in total.
 | Area | Checked behavior |
 | --- | --- |
 | Alarm arbitration | Eight scenario groups: acquisition/release filtering, five-minute rotation, all six channels, source loss, priority/mapping, fixed conflict output, manual/reconfigure behavior, electrical inversion/disabled inputs, and wrapping timers |
-| ATEM UDP session | Ten scenario groups: bundled MIX retries, DSK state and version-dependent AUTO, initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
+| ATEM UDP session | Ten scenario groups: MIX retries, DSK state and version-dependent AUTO, initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
 | Program coordination | Nine scenario groups: pending automatic requests versus external takeover, own feedback before ACK, feedback gaps, obsolete target cancellation, confirmation timeout, reconnect retry budget, and wrapping request timers |
 | Protocol sequence limit | 32,769 real command/ACK cycles within the native simulator exercise the outgoing 15-bit sequence rollover |
-| Web behavior | Actual dashboard assets under jsdom: HDMI Pi and spare SDI selection, mapped Take, DSK tally and loss of feedback, actual-feedback-only Program tally, CSRF token refresh, safe text rendering, preserved unsaved edits, validation, Wi-Fi credential clearing, stale/disconnected state and password reauthentication |
-| Firmware | PlatformIO builds for Olimex `esp32-poe-iso` and generic WROOM `esp32dev_wifi`, including the standard and `-serial` builds with embedded web assets |
+| Web behavior | Actual dashboard assets under jsdom: HDMI Pi and spare SDI selection, mapped Take, actual-feedback-only Program tally, CSRF token refresh, safe text rendering, preserved unsaved edits, validation, Wi-Fi credential clearing, stale/disconnected state and password reauthentication |
+| Firmware | PlatformIO builds for Olimex `esp32-poe-iso` and generic WROOM `esp32dev_wifi`, including the embedded compressed web assets |
 
 The protocol engine and Program coordinator additionally passed AddressSanitizer and UndefinedBehaviorSanitizer
 checks. In the restricted implementation environment, LeakSanitizer was disabled
@@ -47,8 +47,6 @@ workflow neither flashes hardware nor controls an on-air switcher.
   USB serial simulation, loopback UDP and a local HTTP server. They verify
   freshness, bounded serial parsing, stale/duplicate replies, startup/reconnect,
   automatic-command cancellation, actual Program feedback, operator takeover,
-  the [operator serial port](serial-control.md) through a pseudo-terminal and
-  loopback switcher, malformed commands, stale input and takeover during a pending take,
   source 10 commands and feedback, reservation of HDMI 1, migration of v1
   routes, authentication, CSRF, input validation and private atomic settings persistence.
 - Dashboard checks cover unknown Arduino inputs, arming restrictions, manual
@@ -60,6 +58,15 @@ workflow neither flashes hardware nor controls an on-air switcher.
 - The systemd unit passes `systemd-analyze verify`; actual service installation,
   serial permissions, Linux Mint hardware support and power recovery need bench
   verification. No receiver firmware/MIB values are fabricated.
+
+## Direct REMOTE serial control
+
+A Linux pseudo-terminal simulates GVG100 selection, Program/Preview reads and
+writes, MIX preparation, DSK 1, rejected writes, lost feedback, unconfirmed
+Preview and DSK 2 over an explicitly enabled IP link. This checks the driver
+against the documented framing assumptions. It does not test BREAK timing,
+electrical levels, cable pinout or switcher firmware. Run the
+[direct RS-422 checkout](serial-control.md) on the actual ATEM.
 
 ## ProView 7100 documentation review
 

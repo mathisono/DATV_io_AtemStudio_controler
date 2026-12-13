@@ -19,11 +19,10 @@ SNMP procedure](docs/receivers/proview-7000-commissioning.md) before wiring or a
 automation. The 7000's 9-pin and 7100's 15-pin GPI connectors are not interchangeable.
 
 The configured receiver alarm must represent valid decoded video. Video connects
-directly from each receiver to the ATEM; the selected controller handles alarm inputs and
-Ethernet control only. It sends the ATEM's UDP control protocol on port **9910**.
-For [optional serial control](docs/serial-control.md), send plain-text commands
-to the controller at **115200 8N1**. The ATEM link stays on Ethernet. Use a
-separate operator adapter on Mint or the dedicated ESP32 serial firmware.
+directly from each receiver to the ATEM. Control uses Ethernet (UDP **9910**) by
+default. On Linux Mint, [direct RS-422 control](docs/serial-control.md) connects
+a separate USB RS-422 adapter to the switcher's **REMOTE** port in GVG mode.
+The onboard Arduino stays on the six receiver contacts.
 
 The standalone ESP32 deployment is shown below; the LattePanda replaces it with
 an onboard Arduino input reader plus a Linux host service.
@@ -64,12 +63,12 @@ conflict routes. Priorities, pins, labels and credentials stay the same. Check
 **Setup → Receiver mapping** against the cables while paused. The next settings
 save writes version 2. Setup always uses the actual ATEM input numbers.
 
-## Serial cues
+## Direct RS-422 control
 
-`PGM 2` takes receiver 1 live. `MIX 7 30` dissolves to receiver 6 over 30 frames.
-`DSK1 ON`, `DSK2 OFF` and `DSK1 AUTO` control preconfigured downstream keys.
-`STATUS` reads switcher feedback. On-air commands pause automation.
-See [setup, commands and off-air checks](docs/serial-control.md).
+The [setup and command guide](docs/serial-control.md) covers Program, Preview,
+Mix to source and DSK 1 on the LattePanda. The serial profile supports Black
+and inputs 1–8. DSK 2 requires the optional Ethernet connection. Direct serial
+control still needs an off-air test with the installed firmware.
 
 ## Included
 
@@ -100,7 +99,7 @@ Inspect the lock indications and ATEM connection, then choose **Resume Auto**.
 | Several receivers qualify | Rotate among qualified sources every 300 seconds |
 | The selected receiver loses lock | After the loss qualification time, choose another qualified receiver |
 | No receiver qualifies | Take the configured fallback, initially Black |
-| A manual Take/Cut/Auto/FTB or serial Program/MIX/CUT/DSK is requested | Pause automatic selection |
+| A manual Take/Cut/Auto/FTB/Mix or DSK action is requested | Pause automatic selection |
 | An unexpected external Program change is observed | Pause by default; configurable |
 | ATEM feedback is unavailable | Stop new control requests until the state is synchronized |
 | Configuration is saved | Pause and restart input qualification |
@@ -121,7 +120,7 @@ continuous-overlap timer, not a rolling history of receiver events. See the
 
 The primary host target is now **LattePanda 3 Delta running Linux Mint**. The
 onboard Arduino reads six conditioned inputs on D4–D9 through internal USB CDC.
-The Linux host serves the dashboard and controls ATEM over Ethernet. Arduino
+The Linux host serves the dashboard and controls ATEM over Ethernet or RS-422. Arduino
 status loss pauses automation and displays inputs as unknown; restoration requires
 explicit rearming. [Build and install the Mint service](docs/lattepanda.md).
 
@@ -186,7 +185,7 @@ Select the same production standard on the ATEM and every source. A Pi sending
 converter if the Pi cannot produce the selected format. The six receivers connect
 directly by decoded SDI, not ASI. A qualified alarm does not prove a valid picture.
 
-The controller operates M/E 1 over Ethernet. Set the connector and video standard
+The controller operates M/E 1 over Ethernet or the Mint RS-422 driver. Set the connector and video standard
 in ATEM Software Control. See the [Blackmagic ATEM Production Studio Switchers
 manual](https://documents.blackmagicdesign.com/UserManuals/ATEM_Production_Studio_Switchers_Manual.pdf?_v=1733817610000#page=9)
 and [Blackmagic ATEM developer resources](https://www.blackmagicdesign.com/developer/products/atem/resources).

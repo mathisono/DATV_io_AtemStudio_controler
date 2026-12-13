@@ -101,6 +101,10 @@
     $('view-setup').hidden = tab !== 'setup';
   }
 
+  function needsSource(action) {
+    return ['program', 'preview', 'mix'].includes(action);
+  }
+
   function actionSource(button) {
     const value = button.closest('.manual-source') ? $('manual-source').value : button.dataset.source;
     return value === '' ? NaN : Number(value);
@@ -110,11 +114,20 @@
     const status = state.status;
     const canWrite = state.reachable && Boolean(status && status.csrfToken) && !state.busy && !state.reauthRequired;
     const canControl = canWrite && Boolean(status.atem && status.atem.connected);
+    const atem = status?.atem || {};
+    const direct = atem.transport === 'RS-422';
+    const limit = atem.maxSource ?? ATEM_INPUT_COUNT;
     $('manual-source').disabled = !canControl;
+    for (const option of $('manual-source').options) option.disabled = Number(option.value) > limit;
     document.querySelectorAll('[data-action]').forEach((button) => {
-      const needsSource = button.dataset.action === 'program' || button.dataset.action === 'preview';
+      const action = button.dataset.action;
       const source = actionSource(button);
-      button.disabled = !canControl || (needsSource && (!Number.isInteger(source) || source < 0 || source > ATEM_INPUT_COUNT));
+      const key = action.startsWith('dsk') ? atem.dsk?.[Number(action[3]) - 1] : null;
+      button.hidden = direct && ['cut', 'auto', 'ftb'].includes(action);
+      button.disabled = !canControl || button.hidden ||
+        (needsSource(action) && (!Number.isInteger(source) || source < 0 || source > limit)) ||
+        (action === 'mix' && Boolean(atem.inTransition)) ||
+        (action.startsWith('dsk') && (!key || key.inTransition));
     });
     $('resume-auto').disabled = !canControl || status.mode === 'auto' || status.arduino?.fresh === false;
     $('pause-auto').disabled = !canWrite || status.mode !== 'auto';
@@ -156,7 +169,7 @@
       setLight('atem-light', atem.connected);
       $('atem-state').textContent = atem.connected ? 'Connected' : atem.configured ? 'Reconnecting…' : 'Setup required';
       $('atem-product').textContent = (!atem.connected && atem.error) || atem.product || (atem.configured ? 'Waiting for ATEM feedback' : 'Enter the ATEM address in Setup');
-      $('atem-address').textContent = status.config?.atemIp ? `${status.config.atemIp}${atem.version ? ` · ${atem.version}` : ''}` : 'Switcher address not configured';
+      $('atem-address').textContent = atem.transport === 'RS-422' ? 'RS-422 · Black + inputs 1–8' : status.config?.atemIp ? `${status.config.atemIp}${atem.version ? ` · ${atem.version}` : ''}` : 'Switcher address not configured';
     }
     const fresh = state.reachable && Boolean(status?.atem?.connected);
     for (const type of ['program', 'preview']) {
@@ -167,7 +180,8 @@
       const key = fresh ? status.atem.dsk?.[id - 1] : null;
       const badge = $(`dsk-${id}`);
       const label = !key ? '—' : key.inTransition ? 'MOVING' : key.onAir ? 'ON AIR' : 'OFF';
-      badge.textContent = `DSK ${id} · ${label}`;
+      const viaIp = id === 2 && status?.atem?.transport === 'RS-422';
+      badge.textContent = `DSK ${id}${viaIp ? ' (IP)' : ''} · ${label}`;
       badge.className = `badge ${key?.inTransition ? 'warning' : key?.onAir ? 'on-air' : 'muted'}`;
     }
     if (!fresh) cards.forEach((card) => {
@@ -434,7 +448,7 @@
   document.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => {
     const action = button.dataset.action;
     const body = { action };
-    if (action === 'program' || action === 'preview') body.source = actionSource(button);
+    if (needsSource(action)) body.source = actionSource(button);
     mutate('/api/action', body, 'Command accepted. Waiting for ATEM feedback.');
   }));
   form.addEventListener('input', () => { state.dirty = true; updateAvailability(); });

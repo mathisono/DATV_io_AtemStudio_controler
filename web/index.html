@@ -36,14 +36,27 @@
       <p id="arduino-status" class="notice subtle" hidden></p>
       <div id="inputs" class="input-grid" aria-label="Six receiver inputs"></div>
 
-      <section class="panel manual-panel" aria-labelledby="manual-heading"><div><h2 id="manual-heading">Manual switcher controls</h2><p>Take, Cut, Auto transition and Fade to black pause automatic routing. Preview keeps its current mode.</p></div><div class="manual-actions"><button type="button" class="button" data-action="preview" data-source="0" disabled>Preview black</button><button type="button" class="button cut-button" data-action="cut" disabled>Cut</button><button type="button" class="button" data-action="auto" disabled>Auto transition</button><button type="button" class="button danger-outline" data-action="ftb" id="ftb-button" aria-pressed="false" disabled>Fade to black</button></div>
+      <section class="panel manual-panel" aria-labelledby="manual-heading"><div><h2 id="manual-heading">Manual switcher controls</h2><p>On-air commands pause automatic routing. Preview keeps its current mode. For Mix, untie both DSKs and exit transition preview.</p></div><div class="manual-actions"><button type="button" class="button" data-action="preview" data-source="0" disabled>Preview black</button><button type="button" class="button cut-button" data-action="cut" disabled>Cut</button><button type="button" class="button" data-action="auto" disabled>Auto transition</button><button type="button" class="button danger-outline" data-action="ftb" id="ftb-button" aria-pressed="false" disabled>Fade to black</button></div>
         <div class="manual-actions manual-source">
           <label for="manual-source">M/E 1 source</label>
           <select id="manual-source" class="source-select" disabled><option value="">Choose source…</option></select>
           <button type="button" class="button preview-button" data-action="preview" id="manual-preview" disabled>Preview</button>
           <button type="button" class="button take-button" data-action="program" id="manual-take" disabled>Take</button>
-          <span class="badge muted" id="dsk-1">DSK 1 · —</span>
-          <span class="badge muted" id="dsk-2">DSK 2 · —</span>
+          <button type="button" class="button" data-action="mix" id="manual-mix" disabled>Mix to source</button>
+        </div>
+        <div class="key-controls">
+          <div class="manual-actions" role="group" aria-label="Downstream key 1">
+            <span class="badge muted" id="dsk-1">DSK 1 · —</span>
+            <button type="button" class="button" data-action="dsk1_on" disabled>On</button>
+            <button type="button" class="button" data-action="dsk1_off" disabled>Off</button>
+            <button type="button" class="button" data-action="dsk1_auto" disabled>Auto</button>
+          </div>
+          <div class="manual-actions" role="group" aria-label="Downstream key 2">
+            <span class="badge muted" id="dsk-2">DSK 2 · —</span>
+            <button type="button" class="button" data-action="dsk2_on" disabled>On</button>
+            <button type="button" class="button" data-action="dsk2_off" disabled>Off</button>
+            <button type="button" class="button" data-action="dsk2_auto" disabled>Auto</button>
+          </div>
         </div>
         <p class="feedback-note" id="transition-state">Program and Preview above reflect ATEM feedback, not queued commands.</p></section>
 

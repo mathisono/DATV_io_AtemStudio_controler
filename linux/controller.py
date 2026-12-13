@@ -16,9 +16,9 @@ import socket
 import threading
 import time
 
-from native import Native
+from native import Native, REMOTE_TAKE
+import gvg100
 from serial_inputs import SerialInputs, PINS
-from serial_control import SerialControl
 import settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +28,7 @@ class ControlError(Exception):
         self.status, self.message = status, message
 
 class Controller:
-    def __init__(self, config, config_path, clock=time.monotonic, control_serial=None):
+    def __init__(self, config, config_path, clock=time.monotonic, atem_serial=None, dsk2_ethernet=False):
         self.clock = clock
         self.started = clock()
         self.lock = threading.RLock()
@@ -38,12 +38,29 @@ class Controller:
         self.sock = None
         self.udp_retry = 0.0
         self.serial = SerialInputs(config["serialDevice"])
-        self.operator = SerialControl(control_serial, self.serial.path, self.log) if control_serial else None
+        self.remote = gvg100.GVG100(atem_serial, self.serial.path) if atem_serial else None
+        self.use_udp = not self.remote or dsk2_ethernet
         self.native = Native(self.send, self.log)
+        if self.remote:
+            self.remote_take = REMOTE_TAKE(self._remote_take)
+            self._sync_remote()
         self.native.configure(config, self.now_ms())
         self.last_program = None
         self.last_locks = None
         self.log("Controller ready; automatic routing starts paused")
+
+    def _remote_take(self, source):
+        try:
+            self.remote.action("program", source, self.clock())
+            return True
+        except (ValueError, OSError) as exc:
+            self.log(f"ATEM REMOTE: {exc}")
+            return False
+
+    def _sync_remote(self):
+        r = self.remote
+        self.native.call("remote", self.remote_take, r.connected(self.clock()), r.program or 0,
+                         r.generation, bool(r.transition), self.now_ms())
 
     def now_ms(self):
         return int((self.clock() - self.started) * 1000) & 0xffffffff
@@ -67,7 +84,7 @@ class Controller:
         self.close_udp()
         self.native.call("disconnect")
         self.udp_retry = now + 1.5
-        if not self.config["atemIp"]:
+        if not self.use_udp or not self.config["atemIp"]:
             return
         try:
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -92,7 +109,7 @@ class Controller:
             self.check_stale()
             self.serial.poll(now)
             self.native.call("inputs", self.serial.mask, self.serial.fresh(now), self.now_ms())
-            if ((self.sock is None and now >= self.udp_retry) or
+            if self.use_udp and ((self.sock is None and now >= self.udp_retry) or
                     (self.sock is not None and self.native.call("restart_due", self.now_ms()))):
                 self.connect_udp(now)
             if self.sock is not None:
@@ -107,11 +124,15 @@ class Controller:
                         self.udp_retry = now + 1.5
                         break
                     self.native.call("receive", packet, len(packet), self.now_ms())
-            if self.operator is not None:
-                self.operator.poll(now, self.native, self.now_ms())
+            if self.remote:
+                self.remote.poll(self.clock())
+                self._sync_remote()
+                self.check_stale()
             self.native.call("tick", self.now_ms())
             state = self.native.status()
             program = state.program if state.connected and state.programValid else None
+            if self.remote:
+                program = self.remote.program if self.remote.connected(self.clock()) else None
             if program != self.last_program:
                 self.log(f"ATEM confirms Program {program}" if program is not None else "ATEM feedback unavailable")
                 self.last_program = program
@@ -122,6 +143,31 @@ class Controller:
                         if self.last_locks is None or self.last_locks[i] != locked:
                             self.log(f"{self.config['inputs'][i]['label']}: {'GPI qualified' if locked else 'GPI not qualified'}")
                 self.last_locks = locks
+
+    def switcher_status(self, s):
+        keys = [{"onAir": bool(s.dskOnAir[i]), "inTransition": bool(s.dskMoving[i])}
+                if s.connected and s.dskValid[i] else None for i in range(2)]
+        if self.remote:
+            r = self.remote
+            live = r.connected(self.clock())
+            return {"transport": "RS-422", "configured": True, "connected": live,
+                    "status": "GVG100" if live else "Waiting for serial feedback",
+                    "error": r.error, "program": r.program if live else None,
+                    "preview": r.preview if live else None, "fadeToBlack": None,
+                    "inTransition": bool(live and r.transition),
+                    "dsk": [{"onAir": r.dsk, "inTransition": r.dsk_moving} if live else None,
+                            keys[1] if self.use_udp else None],
+                    "dsk2Ethernet": self.use_udp and bool(s.connected), "maxSource": gvg100.MAX_SOURCE,
+                    "product": "ATEM REMOTE · GVG100", "version": None,
+                    "commandsSent": r.sent, "errors": r.errors, "pendingCommands": 0, "retransmissions": 0}
+        return {"configured": bool(self.config["atemIp"]), "connected": bool(s.connected),
+                "status": self.native.text(0), "error": self.native.text(1), "transport": "Ethernet",
+                "program": s.program if s.connected and s.programValid else None,
+                "preview": s.preview if s.connected and s.previewValid else None,
+                "fadeToBlack": bool(s.ftb) if s.connected and s.ftbValid else None,
+                "inTransition": bool(s.connected and s.transitioning), "dsk": keys,
+                "product": self.native.text(2), "version": s.version, "lastRxMs": s.lastRx,
+                "commandsSent": s.sent, "errors": s.errors, "pendingCommands": s.pending, "retransmissions": s.retries}
 
     def status(self):
         self.check_stale()
@@ -136,16 +182,7 @@ class Controller:
             "arduino": {"fresh": fresh, "device": self.serial.path,
                         "error": self.serial.error,
                         "ageMs": None if self.serial.last_snapshot is None else int((self.clock()-self.serial.last_snapshot)*1000)},
-            "atem": {"configured": bool(self.config["atemIp"]), "connected": bool(s.connected),
-                     "status": self.native.text(0), "error": self.native.text(1),
-                     "program": s.program if s.connected and s.programValid else None,
-                     "preview": s.preview if s.connected and s.previewValid else None,
-                     "fadeToBlack": bool(s.ftb) if s.connected and s.ftbValid else None,
-                     "inTransition": bool(s.connected and s.transitioning),
-                     "dsk": [{"onAir": bool(s.dskOnAir[i]), "inTransition": bool(s.dskMoving[i])}
-                             if s.connected and s.dskValid[i] else None for i in range(2)],
-                     "product": self.native.text(2), "version": s.version, "lastRxMs": s.lastRx,
-                     "commandsSent": s.sent, "errors": s.errors, "pendingCommands": s.pending, "retransmissions": s.retries},
+            "atem": self.switcher_status(s),
             "automatic": {"desiredSource": None if s.desired == 65535 else s.desired,
                           "reason": self.native.text(3) if fresh else "Arduino status unknown; automatic routing is paused.",
                           "eligibleCount": s.eligible if fresh else 0, "remainingMs": s.remaining},
@@ -164,17 +201,38 @@ class Controller:
         if path == "/api/mode":
             if body.get("mode") not in ("manual", "auto"):
                 raise ValueError("Mode must be auto or manual")
+            if self.remote and body["mode"] == "auto":
+                self._sync_remote()
+                sources = [r["source"] for r in self.config["inputs"] if r["enabled"]]
+                sources.append(self.config["fallbackSource"])
+                if self.config["multiPolicy"] == "conflict":
+                    sources.append(self.config["conflictSource"])
+                if max(sources) > gvg100.MAX_SOURCE:
+                    raise ValueError("Use only inputs 1–8 or Black for RS-422 automatic routing")
             if not self.native.call("mode", body["mode"] == "auto", now):
                 raise ControlError(409, "Fresh Arduino inputs and synchronized ATEM feedback with no pending commands are required")
             self.log(f"Operator selected {body['mode']} mode")
             return {"ok": True, "message": "Automatic routing " + ("resumed" if body["mode"] == "auto" else "paused")}
         if path == "/api/action":
-            actions = ["program", "preview", "cut", "auto", "ftb"]
+            actions = ["program", "preview", "cut", "auto", "ftb", "mix",
+                       "dsk1_on", "dsk1_off", "dsk1_auto", "dsk2_on", "dsk2_off", "dsk2_auto"]
             action = body.get("action")
             if action not in actions:
                 raise ValueError("Unknown ATEM action")
-            source = settings.integer(body.get("source"), 0, settings.ATEM_INPUT_COUNT, "source") if action in actions[:2] else 0
-            if not self.native.call("action", actions.index(action), source, now):
+            source = 0
+            if action in ("program", "preview", "mix"):
+                maximum = gvg100.MAX_SOURCE if self.remote else settings.ATEM_INPUT_COUNT
+                source = settings.integer(body.get("source"), 0, maximum, "source")
+            if self.remote and action in gvg100.ACTIONS:
+                if action != "preview":
+                    self.native.call("mode", 0, now)
+                try:
+                    self.remote.action(action, source, self.clock())
+                except (ValueError, OSError) as exc:
+                    raise ControlError(409, str(exc)) from exc
+            elif self.remote and not (action.startswith("dsk2_") and self.use_udp):
+                raise ValueError("No verified RS-422 command for that function; no Ethernet substitution")
+            elif not self.native.call("action", actions.index(action), source, now):
                 raise ControlError(409, "Command not queued. Wait for synchronized ATEM feedback and retry")
             self.log(f"Manual ATEM action: {action} {source}")
             return {"ok": True, "message": "Command accepted; watch ATEM feedback for confirmation"}
@@ -198,8 +256,8 @@ class Controller:
         with self.lock:
             self.native.call("mode", 0, self.now_ms())
             self.close_udp()
-            if self.operator is not None:
-                self.operator.close()
+            if self.remote:
+                self.remote.close()
             self.serial.close()
             self.native.close()
 
@@ -324,8 +382,10 @@ def main():
     parser.add_argument("--config", type=Path, default=Path("config.local.json"))
     parser.add_argument("--bind", default=os.environ.get("DATV_BIND", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("DATV_PORT", "8080")))
-    parser.add_argument("--control-serial", default=os.environ.get("DATV_CONTROL_SERIAL"),
-                        help="Optional dedicated operator tty, 115200 8N1 (not the onboard Arduino)")
+    parser.add_argument("--atem-serial", default=os.environ.get("DATV_ATEM_SERIAL"),
+                        help="USB RS-422 device connected to the ATEM REMOTE port (GVG100)")
+    parser.add_argument("--dsk2-ethernet", action="store_true", default=os.environ.get("DATV_DSK2_ETHERNET") == "1",
+                        help="In RS-422 mode only, permit DSK 2 over the configured ATEM IP")
     parser.add_argument("--init", action="store_true", help="Create a new configuration; never overwrite one")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -342,7 +402,8 @@ def main():
     # Prevent two processes using the same configuration from competing on air.
     with open(str(args.config) + ".lock", "a") as instance_lock:
         fcntl.flock(instance_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        controller = Controller(config, args.config, control_serial=args.control_serial)
+        controller = Controller(config, args.config, atem_serial=args.atem_serial,
+                                dsk2_ethernet=args.dsk2_ethernet)
         server = None
         stopped = threading.Event()
         try:

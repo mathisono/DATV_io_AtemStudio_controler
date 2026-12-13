@@ -1,92 +1,101 @@
-# ATEM serial control
+# Direct ATEM control over RS-422
 
-Connect the operator’s serial device to the **controller**. The controller uses
-its existing Ethernet connection to the ATEM 1 M/E Production Studio 4K.
-These ASCII commands are not the GVG100/VISCA protocol on the switcher’s
-RS-422 REMOTE port. Do not send them to the onboard Arduino.
+**Bench target:** LattePanda 3 Delta running Linux Mint → USB to full-duplex
+RS-422 adapter → rear DE-9 **REMOTE** on the ATEM 1 M/E Production Studio 4K.
+Use the switcher's GVG100 editor mode. The onboard Arduino still reads D4–D9
+over internal USB. No Ethernet connection is required for the direct functions.
 
-Use **115200 baud, 8 data bits, no parity, 1 stop bit**, no flow control.
-Send one command per line (CR, LF or CRLF). Wait for the reply. The local
-port is optional and has no login; connect only a trusted operator device.
+| Function | RS-422 | Ethernet |
+| --- | --- | --- |
+| Receiver alarms → Program | Yes, SDI 2–7 by default | Yes |
+| Manual Program / Preview | Black, HDMI 1 and SDI 2–8 | Black and inputs 1–10 |
+| Mix to selected input | Background dissolve at the switcher's MIX rate | Yes |
+| DSK 1 | On, Off, Auto | On, Off, Auto |
+| DSK 2 | No documented independent GVG100 command | On, Off, Auto |
+| Generic CUT, AUTO and fade to black | Disabled | Yes |
 
-| Send | What happens on M/E 1 |
-| --- | --- |
-| `PGM 2` | Take receiver 1 directly to Program. |
-| `PVW 7` | Put receiver 6 on Preview. |
-| `CUT` | Perform the switcher’s CUT with the existing Preview and next-transition setup. |
-| `MIX 1` | Crossfade the background to the Raspberry Pi at the current MIX rate. |
-| `MIX 7 30` | Crossfade to SDI 7 over 30 frames. The new MIX rate stays set. |
-| `DSK1 ON` / `DSK1 OFF` | Immediately put downstream key 1 on or off air. |
-| `DSK2 ON` / `DSK2 OFF` | Immediately put downstream key 2 on or off air. |
-| `DSK1 AUTO` / `DSK2 AUTO` | Fade that key on or off at its configured DSK rate. |
-| `STATUS` | Read current Program, Preview, transition, DSK tallies and routing mode. |
+**Status: simulated, not yet commissioned on this switcher.** The available
+[ATEM GVG100 mapping](https://www.scribd.com/document/377565292/Atem-Gvg100-Commands)
+is a legacy reference, not a firmware-specific guarantee. It identifies DSK 1;
+EX 2 selects another M/E, not DSK 2. Crosspoint 9 is ambiguous and 10 is
+not established. The direct driver rejects both. It never sends a substitute
+DSK 1 command or retries an unconfirmed take over Ethernet.
 
-Use the **ATEM input number**: 0 Black, 1 HDMI Pi, 2–7 SDI receivers,
-8–10 spare SDI. Commands are case-insensitive; use single spaces. The optional
-MIX rate is 1–250 frames. Set DSK fill, key, clip, gain and rates in ATEM
-Software Control before use. Leave both DSK TIE buttons off for `MIX`.
-MIX selects the requested Preview, MIX style and BKGD only, then runs AUTO.
-Those selections affect the panel too. A regular `CUT` honors the panel's
-selections, including ties. Use `PGM` for a direct source change.
+## 1. Connect off air
 
-**All on-air commands, including DSK, pause receiver automation.** Preview and
-STATUS leave it alone. Resume Auto explicitly from the dashboard after checking
-the picture. No serial command arms automatic routing.
+1. In ATEM Software Control set the remote serial port to **GVG** (GVG100),
+   not VISCA. Record the switcher firmware. If GVG is absent, stop and record
+   the available settings. The front-panel keypad is for Aux selection.
+2. Use an editor-to-switcher **four-wire RS-422** cable. Match adapter TX±
+   to switcher RX± and adapter RX± to switcher TX±. Confirm both DE-9 pinouts
+   before wiring; an RS-232 adapter, TTL UART or two-wire RS-485 link is unsuitable.
+3. Set HDMI 1 for the Pi and SDI 2–7 for receivers 1–6. Verify 1080i59.94
+   pictures. Set a MIX rate, exit Preview Transition, select background only,
+   untie **both DSKs** and configure their fill/key sources. Serial cannot check
+   DSK 2's tie. Keep it untied for the entire serial session.
 
-## Enable one controller
+## 2. Check the link before arming
 
-**LattePanda / Mint:** leave `serialDevice` on the internal Arduino.
-Use a second USB serial adapter matched to the external device’s electrical
-interface. With the service stopped, replace the example path with its stable
-device link and run from the repository root:
+Stop the controller service if running. From the repo root, identify the adapter
+with `ls -l /dev/serial/by-id/`. Use its stable path, **not** the Arduino's.
+The first command below reads status. The others change the switcher; run
+one at a time with Program connected to a test destination.
+
+```sh
+atem_port=/dev/serial/by-id/REPLACE_WITH_RS422_ADAPTER
+python3 linux/gvg100.py "$atem_port" status
+python3 linux/gvg100.py "$atem_port" preview 7
+python3 linux/gvg100.py "$atem_port" program 2
+python3 linux/gvg100.py "$atem_port" mix 7
+python3 linux/gvg100.py "$atem_port" dsk1_on
+python3 linux/gvg100.py "$atem_port" dsk1_off
+python3 linux/gvg100.py "$atem_port" dsk1_auto
+```
+
+Compare `status` and the multiview after each change. A write acknowledgment
+does not confirm a picture. Check that the crossfade goes to receiver 6 without
+a key change. AUTO reverses a key's state; check tally before repeating it.
+
+## 3. Run the dashboard and automatic routing
+
+Use the [Mint installation guide](lattepanda.md) to provision settings. Rebuild
+the shared core. With the standalone utility closed, run:
 
 ```sh
 python3 linux/build.py
-python3 linux/controller.py --config config.local.json \
-  --control-serial /dev/serial/by-id/REPLACE_WITH_OPERATOR_ADAPTER
+python3 linux/controller.py --config config.local.json --atem-serial "$atem_port"
 ```
 
-For the [installed service](lattepanda.md), put
-`DATV_CONTROL_SERIAL=/dev/serial/by-id/REPLACE_WITH_OPERATOR_ADAPTER`
-in `/etc/default/datv-atem` and run `sudo systemctl restart datv-atem`.
-Remove the setting and restart to disable it. The service reopens a disconnected
-adapter and discards buffered data on open or after a host stall of one second.
+For systemd, set `DATV_ATEM_SERIAL=/dev/serial/by-id/REPLACE_WITH_RS422_ADAPTER`
+in `/etc/default/datv-atem` and restart `datv-atem`. Both devices require
+`dialout` access. Without this setting the normal Ethernet transport is used.
+The standalone ESP32 builds use Ethernet or Wi-Fi for ATEM commands.
 
-**Standalone ESP32:** first commission the [normal image](deployment.md) and
-record the dashboard password. Then upload the matching `esp32-poe-iso-serial`
-or `esp32dev_wifi-serial` environment without erasing settings. Example:
+**Optional DSK 2:** To use both keyers while switching over RS-422, set the
+same switcher's Ethernet address in Setup, connect its Ethernet port and add
+`--dsk2-ethernet` (systemd: `DATV_DSK2_ETHERNET=1`). This explicitly enables a
+second connection for DSK 2. The dashboard labels it **DSK 2 (IP)**.
+Leave this disabled for serial-only operation.
 
-```sh
-pio run -e esp32-poe-iso-serial -t upload
-```
+Confirm the RS-422 indicator, then test Take and Mix to source. On-air actions
+pause routing; Preview does not. Enable Auto only after verifying each receiver,
+fallback and conflict mapping. Disconnect REMOTE: feedback must clear and Auto
+must pause. After reconnect, compare Program and explicitly resume.
 
-Use the USB programming port (UART0). The serial images replace application
-diagnostics and the password printout with command replies. Opening the port
-may reset the board; wait for boot and use `STATUS` to check the link.
-Restore the standard image for normal serial logging. No receiver pins change.
+## If the switcher does not respond
 
-## Off-air checkout
-
-1. Verify the Pi on HDMI 1 and the six receiver pictures on SDI 2–7. Keep
-   Program off air. Send `STATUS`. Example reply:
-   `OK PGM 1 PVW 2 TRANS 0 DSK1 OFF DSK2 OFF MODE MANUAL`.
-2. Send `PGM 2`, then check Program and `STATUS`. Send `MIX 7 30`. Confirm
-   a dissolve to receiver 6, with neither key changing. Wait for `TRANS 0`
-   and the requested Program number before the next cue.
-3. With known fill/key signals, test each DSK independently using ON, OFF
-   and AUTO. Compare both dashboard tallies and the physical output.
-4. Disconnect Ethernet and check that a new command returns `ERR OFFLINE`
-   once link loss is detected. Reconnect and verify no delayed take.
-
-`OK SENT` means the command went to the transport. It is **not** confirmation.
-`STATUS` shows `?` for unavailable feedback and `MOVING` during a key fade.
-If a reply is lost, check status before sending anything else; CUT and DSK AUTO
-can reverse a previous action.
-
-| Error | Operator action |
-| --- | --- |
-| `OFFLINE` / `RECONNECT` | Wait for synchronized feedback. A pending automatic take may have forced a session reset. Check Program. |
-| `DSK_TIED` / `PREVIEW_TRANS` | Turn off both DSK ties or exit transition rehearsal, then verify the setup. |
-| `FEEDBACK` | Check switcher state and protocol version. The required key or transition data has not arrived. |
-| `BUSY` / `NOT_SENT` | Check the current transition, pending commands and link. No later take is scheduled. |
-| `SOURCE` / `RATE` / `SYNTAX` / `FRAME` | Correct the line. Use printable ASCII, up to 47 characters, with no gap longer than two seconds. |
+- The driver opens **38400 8O1**, requests BREAK, selects `30h` and requires
+  `84h`. Check GVG mode, wiring direction, adapter ownership and odd parity.
+  The [Grass Valley Model 100 protocol](https://wwwapps.grassvalley.com/docs/Manuals/switchers/100/A75-087614-00.pdf)
+  specifies 17–20 bit times of BREAK followed by at least two mark bits.
+  USB drivers and Linux scheduling can change pulse length. Verify at the
+  adapter if selection fails.
+- Program and Preview use reads `41/42` and writes `C1/C2` at EX 1. The driver
+  also requires valid lamp replies for transition, DSK 1 on-air and DSK 1 auto.
+  An unexpected reply, timeout or rejected write closes the link. Record the
+  actual reply and firmware before assuming this mapping matches the unit.
+- MIX sets Preview, background mode and MIX, then checks those settings,
+  transition status and the DSK 1 tie before pressing AUTO. If a check fails,
+  the earlier Preview/style changes can remain; inspect the panel before retrying.
+- A key lamp cannot prove fill/key validity. If the lamp changes without a graphic,
+  check the sources, mask, gain, clip and actual Program monitor.

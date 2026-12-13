@@ -21,8 +21,6 @@ class AtemClient {
   const AtemStats& stats() const { return session_.stats(); }
   const char* statusText() const { return session_.statusText(); }
   const char* errorText() const { return session_.errorText(); }
-  // The local serial dispatcher shares this transport and its retry window.
-  atem::Session& session() { return session_; }
   size_t pendingCommands() const { return session_.pendingCommands(); }
 
   // true = sent and tracked in this session; it does not mean confirmed on air.
@@ -32,6 +30,9 @@ class AtemClient {
   bool cut() { return session_.cut(millis()); }
   bool autoTransition() { return session_.autoTransition(millis()); }
   bool fadeToBlack() { return session_.fadeToBlack(millis()); }
+  bool mixTo(uint16_t source) { return session_.mixTo(source, 0, millis()); }
+  bool setDsk(uint8_t key, bool onAir) { return session_.setDsk(key, onAir, millis()); }
+  bool autoDsk(uint8_t key) { return session_.autoDsk(key, millis()); }
 
  private:
   WiFiUDP udp_;

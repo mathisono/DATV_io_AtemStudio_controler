@@ -117,7 +117,9 @@ python3 linux/controller.py --config config.local.json
 ```
 
 Open **http://127.0.0.1:8080/** and sign in as `admin` with the generated password.
-Enter the ATEM address. While paused, check the [input map and upgrade notes](../README.md#atem-input-map).
+For Ethernet, enter the ATEM address. For [direct RS-422](serial-control.md),
+add `--atem-serial /dev/serial/by-id/REPLACE_WITH_RS422_ADAPTER`; keep the
+onboard Arduino on its own port. An ATEM IP is optional for DSK 2. While paused, check the [input map and upgrade notes](../README.md#atem-input-map).
 Preview the Pi and each receiver at **1080i59.94**. Verify polarity and actual
 Program feedback off air before resuming Auto.
 The service defaults to localhost. For a trusted, isolated control LAN, explicitly
@@ -161,13 +163,7 @@ library, then restart. Keep `/var/lib/datv-atem/config.json` to retain settings.
 The systemd unit does not configure BIOS auto-power-on or a hardware watchdog;
 those remain machine commissioning tasks.
 
-## Optional operator port
-
-Use a separate serial adapter for [manual ATEM commands](serial-control.md).
-Enable it with `--control-serial` or `DATV_CONTROL_SERIAL`. Keep the internal
-Arduino port dedicated to the receiver snapshots described below.
-
-## Serial protocol and failure behavior
+## Arduino snapshot protocol and failure behavior
 
 - USB CDC is opened at 115200, with DTR asserted. No 1200-baud reset is issued.
 - The host sends `Q1 <eight-lowercase-hex-digit-token>\n`, normally every 50 ms.
