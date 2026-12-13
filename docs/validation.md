@@ -1,7 +1,7 @@
 # Validation scope
 
 This initial version is software-tested and cross-compiled. No physical LattePanda, ESP32,
-DVB-S2 demodulator or original ATEM Television Studio was available during
+DVB-S2 demodulator or ATEM 1 M/E Production Studio 4K was available during
 implementation. Treat the first installation as commissioning, not as a previously
 proven field deployment.
 
@@ -27,7 +27,7 @@ network traffic to a real ATEM. There are 26 native scenario groups in total.
 | ATEM UDP session | Nine scenario groups: initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
 | Program coordination | Nine scenario groups: pending automatic requests versus external takeover, own feedback before ACK, feedback gaps, obsolete target cancellation, confirmation timeout, reconnect retry budget, and wrapping request timers |
 | Protocol sequence limit | 32,769 real command/ACK cycles within the native simulator exercise the outgoing 15-bit sequence rollover |
-| Web behavior | Actual dashboard assets under jsdom: mapped Take, actual-feedback-only Program tally, CSRF token refresh, safe text rendering, preserved unsaved edits, validation, Wi-Fi credential clearing, stale/disconnected state and password reauthentication |
+| Web behavior | Actual dashboard assets under jsdom: HDMI Pi and spare SDI selection, mapped Take, actual-feedback-only Program tally, CSRF token refresh, safe text rendering, preserved unsaved edits, validation, Wi-Fi credential clearing, stale/disconnected state and password reauthentication |
 | Firmware | PlatformIO builds for Olimex `esp32-poe-iso` and generic WROOM `esp32dev_wifi`, including the embedded compressed web assets |
 
 The protocol engine and Program coordinator additionally passed AddressSanitizer and UndefinedBehaviorSanitizer
@@ -43,11 +43,12 @@ workflow neither flashes hardware nor controls an on-air switcher.
 ## LattePanda / Linux addition
 
 - The shared Linux library builds with C++17 and warnings treated as errors.
-- Nine host integration tests pass against the real shared core, pseudo-terminal
+- Host integration tests run against the real shared core, pseudo-terminal
   USB serial simulation, loopback UDP and a local HTTP server. They verify
   freshness, bounded serial parsing, stale/duplicate replies, startup/reconnect,
   automatic-command cancellation, actual Program feedback, operator takeover,
-  authentication, CSRF, input validation and private atomic settings persistence.
+  source 10 commands and feedback, reservation of HDMI 1, migration of v1
+  routes, authentication, CSRF, input validation and private atomic settings persistence.
 - Dashboard checks cover unknown Arduino inputs, arming restrictions, manual
   control without input telemetry and platform-specific setup fields. Existing
   ESP32 dashboard cases still pass.
@@ -79,9 +80,10 @@ The following remain to be established on the delivered equipment:
    decoder-failure states, isolation and noise behavior on all six installed channels.
 3. The actual board revision, Ethernet PHY initialization, DHCP, interface changes,
    packet loss recovery, and recovery after a power interruption.
-4. ATEM handshake/command interoperability with the original switcher's installed
+4. ATEM handshake/command interoperability with the switcher's installed
    firmware and actual Program output for each requested source.
-5. Correct receiver HDMI/SDI format and the original ATEM's source/connector mapping.
+5. Pi HDMI picture on input 1, ProView SDI pictures on 2–7 at 1080i59.94,
+   and manual selection of spare inputs 8–10 using a known test signal.
 6. Manual takeover under packet loss, including an unacknowledged automatic command,
    concurrent control from Blackmagic Software Control, and reconnection.
 7. Display layout and operation in the actual desktop/mobile browsers used by the

@@ -3,7 +3,8 @@
 ## Input qualification
 
 There are six physical alarm inputs. Each has a configurable enable flag, name,
-ATEM source number (1–6), polarity, and priority (1 is highest, 6 is lowest).
+ATEM SDI input (2–10), polarity, and priority (1 is highest, 6 is lowest).
+Input 1 is Raspberry Pi HDMI. Receiver alarms 1–6 default to SDI 2–7.
 Enabled alarms must map to distinct sources. GPIO assignments come from the
 compiled board profile and are not editable in the web page.
 
@@ -11,9 +12,9 @@ Every 10 ms the main loop samples the electrical input level. `activeHigh=true`
 means GPIO HIGH represents lock; `false` means GPIO LOW represents lock. This is
 the level **after the electrical interface**, not necessarily the receiver's
 unconditioned alarm level. An optional HIGH-on-lock optocoupler circuit can produce
-GPIO LOW and use `activeHigh=false`. The identified ProView 7100 provides dry relay
+GPIO LOW and use `activeHigh=false`. The ProView 7000 and 7100 provide dry relay
 contacts; determine polarity from the verified contact/interface behavior described
-in the [receiver wiring review](receivers/harmonic-proview-7100.md). A qualified GPIO
+in the [7000 bench guide](receivers/proview-7000-commissioning.md) or [7100 review](receivers/harmonic-proview-7100.md). A qualified GPIO
 is not an independent verification of healthy decoded video.
 
 An asserted level must persist continuously for the acquisition time before
@@ -31,7 +32,7 @@ can add latency. This is not a hard real-time video-loss detector.
 
 With exactly one qualified receiver, select its mapped input immediately after
 qualification. With none, select the configured fallback. The initial fallback
-is ATEM Black (0); it can instead be input 1–6. A fallback is deliberately allowed
+is ATEM Black (0); it can instead be input 1–10. A fallback is deliberately allowed
 to be a prepared slate or source without a receiver alarm.
 
 Automatic selection changes Program directly, producing a cut. It waits for an
@@ -56,8 +57,8 @@ then select the next qualified receiver in alarm-channel order, wrapping from
 channel 6 to channel 1. Skip disabled or unqualified channels.
 
 For example, with alarms 1, 3 and 6 qualified and the default mapping/priorities,
-the order is input 1, then input 3 five minutes later, then input 6 five minutes
-after that, and back to input 1 five minutes later. An additional receiver joining
+the order is SDI 2, then SDI 4 five minutes later, then SDI 7 five minutes
+after that, and back to SDI 2 five minutes later. An additional receiver joining
 does not reset an interval already running. Thus repeated joins cannot prevent
 other receivers getting a turn.
 
@@ -77,7 +78,7 @@ receiver takes over immediately. This policy does not use the dwell interval.
 Keep the currently selected qualified receiver while two or more receivers
 remain qualified for the entire configured interval. At expiry, select the
 configured multiple-lock source, even if that source has no alarm lock of its
-own. It may be Black or input 1–6.
+own. It may be Black or input 1–10.
 
 Stay on that conflict source while at least two receivers remain qualified. If
 competition drops to one, select the remaining receiver. If it drops to zero,

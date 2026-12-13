@@ -112,16 +112,16 @@ With the controller and sensing supply disconnected:
 
 Use the installed board profile, not a generic pin-number assumption:
 
-| Input / default ATEM source | LattePanda Arduino | ESP32-POE-ISO WROOM | ESP32 Wi-Fi bench |
-| --- | --- | --- | --- |
-| 1 | D4 / bit 0 | GPIO4 | GPIO16 |
-| 2 | D5 / bit 1 | GPIO13 | GPIO17 |
-| 3 | D6 / bit 2 | GPIO14 | GPIO18 |
-| 4 | D7 / bit 3 | GPIO32 | GPIO19 |
-| 5 | D8 / bit 4 | GPIO33 | GPIO21 |
-| 6 | D9 / bit 5 | GPIO36 | GPIO22 |
+| Receiver | Default ATEM SDI | LattePanda Arduino | ESP32-POE-ISO WROOM | ESP32 Wi-Fi bench |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | D4 / bit 0 | GPIO4 | GPIO16 |
+| 2 | 3 | D5 / bit 1 | GPIO13 | GPIO17 |
+| 3 | 4 | D6 / bit 2 | GPIO14 | GPIO18 |
+| 4 | 5 | D7 / bit 3 | GPIO32 | GPIO19 |
+| 5 | 6 | D8 / bit 4 | GPIO33 | GPIO21 |
+| 6 | 7 | D9 / bit 5 | GPIO36 | GPIO22 |
 
-Mappings to ATEM can be changed in Setup. These are six receiver channels, not six
+Input 1 is HDMI for the Raspberry Pi. Setup permits SDI mappings 2–10. These are six receiver channels, not six
 relays on one 7000. Each 7000 has the two documented relay pairs above.
 
 ### LattePanda onboard Arduino
@@ -209,8 +209,9 @@ interface output at controller-compatible levels with the receiver disconnected.
    plus serial polling/scheduling. Releasing retains qualification until the release
    delay expires. Preserve operational timing settings unless intentionally testing
    different values, and record any temporary change.
-6. Confirm the actual SDI picture and ATEM mapping independently. For the original
-   switcher, match the production standard exactly, typically **1080i59.94**.
+6. Check the SDI picture on the **ATEM 1 M/E Production Studio 4K**. Set
+   input 1 to HDMI for the Raspberry Pi and verify the Pi and SDI receivers
+   separately in Preview. Match the production standard exactly: **1080i59.94**.
    The 7000 needs the decoder hardware/HD feature; see supplied guide pp. 14–15,
    41–42, 180. Use SDI OUT, not the similarly shaped ASI OUT connector.
 

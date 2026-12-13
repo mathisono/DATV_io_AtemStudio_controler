@@ -21,6 +21,8 @@ Blank/PENDING fields mean unverified, not a passing result.
 | MIB package source / documented firmware range | PENDING |
 | MIB module names, revisions, dependency hashes | PENDING |
 | Controller target and commit / probe version | PENDING |
+| ATEM model / installed firmware / production standard | PENDING |
+| Input 1 set to HDMI / Raspberry Pi picture confirmed | PENDING |
 | OS / Net-SNMP tool versions | PENDING |
 | Receiver address alias / bench host alias | PENDING |
 | SNMP version/security mode / read access verified (no secrets) | PENDING |

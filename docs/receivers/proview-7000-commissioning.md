@@ -73,9 +73,11 @@ Fill in this small table for the same receiver and selected service:
 fix indistinguishable states; we need a different verified alarm/interface or an
 additional health check.
 
-Once these checks pass, verify the SDI picture and ATEM input mapping at the same
-video standard, typically **1080i59.94**. Then enable Auto for the bench test.
-Repeat for each receiver before deployment.
+On the **ATEM 1 M/E Production Studio 4K**, set **input 1 to HDMI** for the
+Raspberry Pi. Use **SDI 2–7** for receivers **1–6** in order. With Auto paused,
+preview each feed at **1080i59.94**. Then test Auto off air: receiver 1 alone
+should put input 2 on Program, receiver 6 alone should put input 7 there.
+Verify all six against the [input map](../../README.md#atem-input-map).
 
 ## 5. Collect SNMP information separately
 

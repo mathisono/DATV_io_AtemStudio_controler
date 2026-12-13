@@ -167,7 +167,7 @@ class Controller:
             action = body.get("action")
             if action not in actions:
                 raise ValueError("Unknown ATEM action")
-            source = settings.integer(body.get("source"), 0, 6, "source") if action in actions[:2] else 0
+            source = settings.integer(body.get("source"), 0, settings.ATEM_INPUT_COUNT, "source") if action in actions[:2] else 0
             if not self.native.call("action", actions.index(action), source, now):
                 raise ControlError(409, "Command not queued. Wait for synchronized ATEM feedback and retry")
             self.log(f"Manual ATEM action: {action} {source}")

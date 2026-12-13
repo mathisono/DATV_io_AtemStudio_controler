@@ -4,6 +4,8 @@
 #include <cstring>
 
 namespace {
+constexpr uint8_t kSettingsVersion = 2;
+
 String randomPassword() {
   const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
   String value;
@@ -13,6 +15,13 @@ String randomPassword() {
 }
 bool integerIn(JsonVariantConst value, uint32_t low, uint32_t high) {
   return value.is<uint32_t>() && value.as<uint32_t>() >= low && value.as<uint32_t>() <= high;
+}
+// The previous switcher's six external feeds move together from 1–6 to 2–7.
+bool upgradeSource(JsonVariant value) {
+  if (!integerIn(value, 0, 6)) return false;
+  const uint16_t source = value.as<uint16_t>();
+  if (source != 0) value.set(source + 1);  // Black stays Black.
+  return true;
 }
 bool textIn(JsonVariantConst value, size_t low, size_t high) {
   if (!value.is<const char*>()) return false;
@@ -29,7 +38,7 @@ Settings defaultSettings() {
   out.adminPassword = randomPassword();
   for (size_t i = 0; i < datv::kInputCount; ++i) {
     out.labels[i] = String("Receiver ") + (i + 1);
-    out.arbitration.inputs[i].source = i + 1;
+    out.arbitration.inputs[i].source = i + datv::kFirstReceiverSource;
     out.arbitration.inputs[i].priority = i + 1;
     out.arbitration.inputs[i].activeHigh = board::activeHigh;
   }
@@ -50,7 +59,7 @@ void settingsToJson(const Settings& settings, JsonObject out, bool withSecrets) 
   out["wifiSsid"] = settings.wifiSsid;
   out["wifiPasswordSet"] = !settings.wifiPassword.isEmpty();
   if (withSecrets) {
-    out["version"] = 1;
+    out["version"] = kSettingsVersion;
     out["wifiPassword"] = settings.wifiPassword;
     out["adminPassword"] = settings.adminPassword;
   }
@@ -106,8 +115,9 @@ bool settingsFromJson(JsonObjectConst in, Settings& next, String& error, bool lo
     error = "Qualification times must be integers from 0 to 60000 ms"; return false;
   }
   if (!integerIn(in["switchIntervalSec"], 1, 86400)) { error = "Switch interval must be 1–86400 seconds"; return false; }
-  if (!integerIn(in["fallbackSource"], 0, 6) || !integerIn(in["conflictSource"], 0, 6)) {
-    error = "Fallback and conflict outputs must be Black (0) or input 1–6"; return false;
+  if (!integerIn(in["fallbackSource"], 0, datv::kAtemInputCount) ||
+      !integerIn(in["conflictSource"], 0, datv::kAtemInputCount)) {
+    error = "Fallback and conflict outputs must be Black (0) or input 1–10"; return false;
   }
   if (!in["respectExternalControl"].is<bool>()) { error = "respectExternalControl must be boolean"; return false; }
   String policy = in["multiPolicy"].as<String>();
@@ -116,11 +126,14 @@ bool settingsFromJson(JsonObjectConst in, Settings& next, String& error, bool lo
   }
   JsonArrayConst inputs = in["inputs"].as<JsonArrayConst>();
   if (inputs.size() != datv::kInputCount) { error = "Exactly six input configurations are required"; return false; }
-  uint8_t used = 0;
+  std::array<bool, datv::kAtemInputCount + 1> used{};
   for (size_t i = 0; i < datv::kInputCount; ++i) {
     auto input = inputs[i].as<JsonObjectConst>();
-    if (!textIn(input["label"], 1, 32) || !integerIn(input["source"], 1, 6) ||
-        !integerIn(input["priority"], 1, 6) || !input["enabled"].is<bool>() || !input["activeHigh"].is<bool>()) {
+    if (!integerIn(input["source"], datv::kFirstReceiverSource, datv::kAtemInputCount)) {
+      error = "Receiver sources must be SDI 2–10; input 1 is Raspberry Pi HDMI"; return false;
+    }
+    if (!textIn(input["label"], 1, 32) || !integerIn(input["priority"], 1, datv::kInputCount) ||
+        !input["enabled"].is<bool>() || !input["activeHigh"].is<bool>()) {
       error = String("Invalid configuration for alarm ") + (i + 1); return false;
     }
     auto& rule = next.arbitration.inputs[i];
@@ -128,8 +141,8 @@ bool settingsFromJson(JsonObjectConst in, Settings& next, String& error, bool lo
     rule.source = input["source"].as<uint16_t>();
     rule.priority = input["priority"].as<uint8_t>();
     rule.activeHigh = input["activeHigh"].as<bool>();
-    if (rule.enabled && (used & (1 << (rule.source - 1)))) { error = "Enabled alarms must map to distinct ATEM inputs"; return false; }
-    if (rule.enabled) used |= 1 << (rule.source - 1);
+    if (rule.enabled && used[rule.source]) { error = "Enabled alarms must map to distinct ATEM inputs"; return false; }
+    if (rule.enabled) used[rule.source] = true;
     next.labels[i] = input["label"].as<String>();
   }
   next.atemIp = ipText;
@@ -168,7 +181,13 @@ bool loadSettings(Settings& settings) {
   store.end();
   if (serialized.isEmpty() || serialized.length() > 8192) return false;
   DynamicJsonDocument doc(8192);
-  if (deserializeJson(doc, serialized) || doc["version"] != 1) return false;
+  if (deserializeJson(doc, serialized)) return false;
+  if (doc["version"] == 1) {
+    if (!upgradeSource(doc["fallbackSource"]) || !upgradeSource(doc["conflictSource"])) return false;
+    for (JsonObject input : doc["inputs"].as<JsonArray>()) {
+      if (!upgradeSource(input["source"])) return false;
+    }
+  } else if (doc["version"] != kSettingsVersion) return false;
   Settings next = settings;
   String error;
   if (!settingsFromJson(doc.as<JsonObjectConst>(), next, error, true)) return false;

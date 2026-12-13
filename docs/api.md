@@ -30,10 +30,12 @@ stored for later execution.
 ## Manual actions
 
 ```json
-{"action":"program","source":1}
+{"action":"program","source":2}
 ```
 
-`program` and `preview` accept an integer `source` from 0 (Black) through 6.
+`program` and `preview` accept an integer `source` from 0 (Black) through 10.
+Use ATEM input numbers, not receiver numbers: 1 is Raspberry Pi HDMI,
+2–7 are the six receivers by default, and 8–10 are spare SDI inputs.
 `cut`, `auto`, and `ftb` do not take a source. All actions except `preview` pause
 automatic routing. `auto` means the ATEM's configured transition; it does not
 enable this controller's automatic routing. Use `/api/mode` for that.
@@ -58,14 +60,16 @@ object. Ordinary configuration writes do not return stored passwords.
 | `acquireMs`, `releaseMs` | Integers, 0–60,000 |
 | `switchIntervalSec` | Integer, 1–86,400 |
 | `multiPolicy` | `round_robin`, `priority`, or `conflict` |
-| `conflictSource`, `fallbackSource` | Integers, 0–6 |
+| `conflictSource`, `fallbackSource` | Integers, 0–10 (Black, Pi or SDI) |
 | `respectExternalControl` | Boolean |
 | `inputs` | Exactly six objects, in physical alarm-channel order |
 
-Each `inputs` entry contains `label` (1–32 bytes), `source` (1–6), `priority`
+Each `inputs` entry contains `label` (1–32 bytes), `source` (2–10), `priority`
 (1–6), `enabled` (boolean), and `activeHigh` (boolean). Enabled entries must use
-different source numbers. Priority ties are allowed. GPIO pins are board-profile
-constants and cannot be changed through JSON.
+different source numbers. Input 1 is reserved for the Pi. Priority ties are
+allowed. GPIO pins are board-profile constants and cannot be changed through JSON.
+The [v1 to v2 route shift](../README.md#atem-input-map) only applies when
+loading stored settings. API callers must always send the new source numbers.
 
 A saved configuration returns `rebootRequired` and `reauthRequired`. Network and
 hostname changes are applied at restart. A changed admin password takes effect

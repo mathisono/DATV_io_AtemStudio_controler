@@ -1,6 +1,6 @@
 # Harmonic ProView 7100 compatibility
 
-This review covers Harmonic ProView **7100** receivers and the **original six-input ATEM Television Studio**, not a later Television Studio HD/4K model. For the current **7000** receiver wiring, use the separate [7000 commissioning procedure](proview-7000-commissioning.md); it has a different connector. Identifying the receiver supersedes the project's initial assumption of a powered, HIGH-on-lock alarm: the documented ProView GPI interface uses **dry relay contacts**. Verify the installed receiver revision before making the alarm cable. [Harmonic guide 4.0.1, Appendix C, pp. 150–152][guide401]
+This review covers Harmonic ProView **7100** receivers and the **ATEM 1 M/E Production Studio 4K**. For the current **7000** receiver wiring, use the separate [7000 commissioning procedure](proview-7000-commissioning.md); it has a different connector. Identifying the receiver supersedes the project's initial assumption of a powered, HIGH-on-lock alarm: the documented ProView GPI interface uses **dry relay contacts**. Verify the installed receiver revision before making the alarm cable. [Harmonic guide 4.0.1, Appendix C, pp. 150–152][guide401]
 
 ## What is supported today
 
@@ -58,30 +58,24 @@ Record measured contact state, GPIO level, and intended eligibility for each cas
 
 If no single contact/polarity combination distinguishes healthy video from every listed unhealthy condition, the present one-bit input is insufficient. Add a proven hardware condition or implement the fresh receiver-status check described below before enabling automatic operation. A polarity change alone cannot resolve physically indistinguishable healthy and unhealthy states.
 
-## 2. Video connection to all six ATEM inputs
+## 2. Connecting six receivers to the ATEM
 
 Decoder cards and licenses vary. Harmonic documents two SDI connectors per video channel and HDMI for single-channel decoder configurations; video decoding is an optional hardware function. Check every unit's rear panel and installed decoder/licenses. [Official datasheet, pp. 3–4 and notes][datasheet]
 
-One practical six-receiver wiring plan is:
+The Raspberry Pi uses **HDMI input 1**. Select HDMI for that shared input in
+ATEM Software Control. Connect receivers **1–6** directly to **SDI 2–7**, leaving
+**SDI 8–10** spare. See the [project input map](../../README.md#atem-input-map)
+and [ATEM manual][atem].
 
-| Receiver | ATEM input | Video connection |
-|---|---:|---|
-| 1 | 1 | HDMI; use SDI→HDMI conversion if the receiver lacks HDMI |
-| 2 | 2 | HDMI; use SDI→HDMI conversion if the receiver lacks HDMI |
-| 3 | 3 | SDI; configure the ATEM's shared input for SDI |
-| 4 | 4 | SDI; configure the ATEM's shared input for SDI |
-| 5 | 5 | SDI |
-| 6 | 6 | SDI |
-
-The original ATEM has six usable inputs and four SDI input connectors. Thus six SDI-only receivers need two SDI→HDMI conversions. The table is a wiring recommendation, not a required alarm mapping. [Original ATEM specifications, Connections][atem]
-
-Use the receiver's **decoded SDI/HDMI** output. ASI BNC connectors carry compressed transport streams and cannot substitute for SDI video, despite their physical similarity. [Harmonic datasheet, Transport Stream Output Interfaces and Video and Audio Interfaces][datasheet]
+Use each receiver's **decoded SDI** output. ASI BNC connectors carry compressed
+transport streams and cannot substitute for SDI video, despite their physical
+similarity. [Harmonic datasheet, Transport Stream Output Interfaces and Video and Audio Interfaces][datasheet]
 
 ### Match one production standard
 
 Harmonic's interlaced labels express frames per second; the equivalent ATEM labels express fields per second. The compatible common choices are:
 
-| ProView output notation | Original ATEM standard |
+| ProView output notation | ATEM standard |
 |---|---|
 | 720p @ 50 | 720p50 |
 | 720p @ 59.94 | 720p59.94 |
@@ -90,7 +84,7 @@ Harmonic's interlaced labels express frames per second; the equivalent ATEM labe
 | 576i @ 25 | 625i50 PAL |
 | 480i @ 29.97 | 525i59.94 NTSC |
 
-Native 60 Hz HD modes and 1080p are outside this original ATEM's documented standards. Set all feeds to the same accepted standard. [Harmonic video formats, datasheet p. 3][datasheet]; [ATEM specifications, Standards][atem]
+For this installation, use **1080i @ 29.97** on the receivers and **1080i59.94** on the ATEM. Match the Pi to the same standard. [Harmonic video formats, datasheet p. 3][datasheet]; [ATEM manual, video standards][atem]
 
 The ProView's **Automatic** display setting follows the incoming resolution/frame rate. Configure and verify a fixed suitable output where the installed decoder supports it. [4.1, Video tab, pp. 85–86][guide41]
 
@@ -142,12 +136,12 @@ For each hardware variant, collect a rear-panel photo, firmware version, hardwar
 
 ## Sources and scope
 
-Reviewed on 2026-10-19. Page numbers refer to printed document pages. The datasheet is hosted by Harmonic; the older user guides and original Blackmagic specification are manufacturer-authored documents available through mirrors. Hardware/firmware-specific behavior takes precedence over assumptions based only on a product family name.
+Receiver review: 2026-10-19. Switcher mapping updated 2026-12-12. Page numbers refer to printed document pages. The datasheet is hosted by Harmonic; the older Harmonic guides are available through mirrors. Hardware/firmware-specific behavior takes precedence over assumptions based only on a product family name.
 
 [datasheet]: https://www.harmonicinc.com/hubfs/datasheet/proview-7100.pdf "Harmonic ProView 7100 datasheet, November 16, 2022"
 [guide401]: https://manualzz.com/doc/33537261/harmonic-proview-7100-4.0.1-user-guide "Harmonic ProView 7100 Release 4.0.1 User Guide, Rev A, February 2016"
 [guide41]: https://pdfcoffee.com/proview-7100-4-1-userguide-revb-pdf-pdf-free.html "Harmonic ProView 7100 Release 4.1 User Guide, Rev B, December 2016"
 [guide26]: https://manualzz.com/doc/61920167/harmonic-proview-7000--proview-7100-user-manual "Harmonic ProView 7000/7100 v2.6 User Guide, Rev E"
-[atem]: https://performancepcus.com/wp-content/uploads/2016/10/atem-television-studio-techspecs.pdf "Blackmagic original ATEM Television Studio technical specifications"
+[atem]: https://documents.blackmagicdesign.com/UserManuals/ATEM_Production_Studio_Switchers_Manual.pdf?_v=1733817610000 "Blackmagic ATEM Production Studio Switchers manual"
 [icontrol]: https://manuals.plus/m/2a5762dd213de2f2b54b7abcb00e25f2b0d87edc70c6daa4a778e0f2746ee557.pdf "Grass Valley iControl Supported Device Reference Guide, M226-0900-112, 8 June 2015"
 [skyline]: https://docs.dataminer.services/connector/doc/Harmonic_Proview_PVR7000.html "Skyline Communications Harmonic Proview PVR7000 connector documentation"

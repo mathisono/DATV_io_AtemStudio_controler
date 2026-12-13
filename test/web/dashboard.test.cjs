@@ -16,16 +16,16 @@ const script = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
 const config = {
   atemIp: '192.168.1.240', hostname: 'datv-controller', wifiSsid: 'DATV', wifiPasswordSet: true,
   acquireMs: 1000, releaseMs: 1500, switchIntervalSec: 300, multiPolicy: 'conflict',
-  conflictSource: 6, fallbackSource: 0, respectExternalControl: true,
+  conflictSource: 9, fallbackSource: 1, respectExternalControl: true,
   inputs: Array.from({ length: 6 }, (_, index) => ({ label: `Receiver ${index + 1}`,
-    source: [1, 2, 6, 4, 5, 3][index], enabled: index !== 5, activeHigh: true, priority: index + 1 }))
+    source: [2, 3, 10, 5, 6, 7][index], enabled: index !== 5, activeHigh: true, priority: index + 1 }))
 };
 config.inputs[1].label = '<img src=x onerror=alert(1)>';
 let status = {
   csrfToken: 'fixture-token-a', uptimeMs: 150000, mode: 'manual', board: 'ESP32 test fixture',
   network: { ip: '192.168.1.230', interface: 'Ethernet', link: true },
   atem: { configured: true, connected: true, program: 1, preview: 2, inTransition: false,
-    fadeToBlack: false, product: 'ATEM Television Studio', version: '2.16', lastRxMs: 2, commandsSent: 0, errors: 0 },
+    fadeToBlack: false, product: 'ATEM 1 M/E Production Studio 4K', version: '2.16', lastRxMs: 2, commandsSent: 0, errors: 0 },
   automatic: { desiredSource: 1, reason: 'manual', eligibleCount: 2, remainingMs: 120000 },
   inputs: config.inputs.map((input, index) => ({ ...input, index, gpio: 32 + index, rawHigh: index < 2, locked: index < 2, qualifying: false, remainingMs: 0 })),
   events: [{ uptimeMs: 12000, message: 'Connected to ATEM' }], config
@@ -78,6 +78,14 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.equal(document.querySelectorAll('.input-card').length, 6);
     assert.equal(get('program-source').textContent, 'Input 1');
     assert.equal(get('preview-source').textContent, 'Input 2');
+    assert.match(get('program-label').textContent, /Raspberry Pi/);
+    const options = (select) => [...select.options].map((o) => o.value);
+    const sources = Array.from({ length: 11 }, (_, i) => String(i));
+    assert.deepEqual(options(document.querySelector('.map-source')), sources.slice(2));
+    assert.deepEqual(options(field('fallbackSource')), sources);
+    assert.deepEqual(options(field('conflictSource')), sources);
+    assert.deepEqual(options(get('manual-source')), ['', ...sources]);
+    assert.equal(get('manual-take').disabled, true, 'An empty source choice cannot take Black');
     assert.equal(document.querySelectorAll('.input-card img').length, 0, 'Receiver labels cannot inject HTML');
     assert.equal(document.querySelectorAll('.input-card')[1].querySelector('.input-label').textContent, config.inputs[1].label);
     assert.equal(get('resume-auto').disabled, false);
@@ -114,13 +122,28 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     document.querySelectorAll('.input-card')[2].querySelector('[data-action="program"]').click();
     await settle();
     assert.equal(requests.at(-1).url, '/api/action');
-    assert.deepEqual(requests.at(-1).body, { action: 'program', source: 6 }, 'Manual Take uses configured ATEM mapping');
+    assert.deepEqual(requests.at(-1).body, { action: 'program', source: 10 }, 'Manual Take uses configured ATEM mapping');
     assert.equal(requests.at(-1).headers['X-CSRF-Token'], 'fixture-token-a');
     assert.equal(requests.at(-1).headers['Content-Type'], 'application/json');
     assert.equal(get('program-source').textContent, 'Input 1', 'Accepted commands do not invent on-air feedback');
-    status.atem.program = 6;
+    status.atem.program = 10;
     await refresh();
-    assert.equal(get('program-source').textContent, 'Input 6', 'Actual feedback updates Program');
+    assert.equal(get('program-source').textContent, 'Input 10', 'Actual feedback updates Program');
+
+    const chooseSource = (value) => {
+      get('manual-source').value = value;
+      get('manual-source').dispatchEvent(new window.Event('change'));
+    };
+    chooseSource('8');
+    get('manual-preview').click();
+    await settle();
+    assert.deepEqual(requests.at(-1).body, { action: 'preview', source: 8 });
+    chooseSource('1');
+    get('manual-take').click();
+    await settle();
+    assert.deepEqual(requests.at(-1).body, { action: 'program', source: 1 });
+    assert.equal(get('program-source').textContent, 'Input 10');
+    assert.equal(get('save-settings').disabled, true, 'Manual selection does not edit settings');
 
     get('resume-auto').click();
     await settle();
@@ -152,6 +175,8 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.equal(requests.at(-1).body.adminPassword, '');
     assert.equal(requests.at(-1).body.clearWifiPassword, false);
     assert.equal(requests.at(-1).body.inputs.length, 6);
+    assert.equal(requests.at(-1).body.inputs[2].source, 10);
+    assert.equal(requests.at(-1).body.fallbackSource, 1);
     assert.equal(requests.at(-1).body.switchIntervalSec, 300);
     assert.ok(get('restart-controller').closest('.restart-panel').classList.contains('reboot-needed'));
 

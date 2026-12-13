@@ -1,23 +1,27 @@
 # ATEM transport
 
-This library implements only the M/E 0 controls used by this project. It has no
+This library implements only the M/E 1 controls (protocol index 0) used by this project. It has no
 runtime dependency on an external ATEM library. `AtemProtocol.h/.cpp` is ordinary
 C++11; `AtemClient.h/.cpp` adds the ESP32 Arduino `WiFiUDP` socket wrapper, which
 can use Wi-Fi or the ESP32's native Ethernet stack.
 
 ## Scope and compatibility
 
-The target is the original six-input ATEM Television Studio. The command wire
+The target is the Blackmagic ATEM 1 M/E Production Studio 4K. The command wire
 formats are `CPgI` (Program), `CPvI` (Preview), `DCut`, `DAut`, and `FtbA` (fade to
 black toggle), with M/E index 0. Feedback includes `PrgI`, `PrvI`, `FtbS`, `TrPs`,
 `_ver`, and `_pin`. Other valid command blocks are skipped.
 
-This is a community-protocol implementation, not the Blackmagic SDK. Automated
-tests verify synthetic packet/loss behavior. **An ESP32 and a real original ATEM
-have not been available for physical interoperability testing.** Commission the
-firmware against the particular switcher firmware before enabling automation.
-ATEM 7.5.2 is a useful legacy baseline to record during commissioning; no switcher
-firmware update is performed by this library.
+The application permits Black (0) and external inputs 1–10. Input 1 is the
+Raspberry Pi over HDMI; six receiver contacts map to SDI 2–7 by default.
+The transport keeps full source IDs in feedback, including internal sources
+selected by another panel. It does not select the physical connector or control Aux.
+
+This is a community-protocol implementation, independent of the Blackmagic SDK.
+See [Blackmagic ATEM developer resources](https://www.blackmagicdesign.com/developer/products/atem/resources).
+The tests simulate feedback and packet loss. Record the installed switcher firmware
+separately from `_ver` (protocol version) and verify live commands and tallies
+off air before commissioning. This library does not update switcher firmware.
 
 ## Delivery behavior
 

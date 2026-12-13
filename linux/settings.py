@@ -7,9 +7,14 @@ from pathlib import Path
 import secrets
 import tempfile
 
+SETTINGS_VERSION = 2
+RECEIVER_COUNT = 6
+FIRST_RECEIVER_SOURCE = 2  # Input 1 is the Raspberry Pi (HDMI).
+ATEM_INPUT_COUNT = 10  # ATEM 1 M/E Production Studio 4K
+
 def defaults():
     return {
-        "version": 1, "atemIp": "", "hostname": "datv-lattepanda",
+        "version": SETTINGS_VERSION, "atemIp": "", "hostname": "datv-lattepanda",
         "wifiSsid": "", "wifiPasswordSet": False,
         "adminPassword": secrets.token_urlsafe(18),
         "serialDevice": "/dev/serial/by-id/REPLACE_WITH_ONBOARD_ARDUINO",
@@ -17,7 +22,7 @@ def defaults():
         "multiPolicy": "round_robin", "conflictSource": 0, "fallbackSource": 0,
         "respectExternalControl": True,
         "inputs": [{"label": f"Receiver {i+1}", "enabled": True, "activeHigh": False,
-                    "source": i+1, "priority": i+1} for i in range(6)]}
+                    "source": i + FIRST_RECEIVER_SOURCE, "priority": i+1} for i in range(RECEIVER_COUNT)]}
 
 def integer(value, lo, hi, name):
     if type(value) is not int or not lo <= value <= hi:
@@ -32,6 +37,18 @@ def text(value, lo, hi, name):
 def validate(value, previous=None):
     if not isinstance(value, dict):
         raise ValueError("Expected a JSON object")
+    # Only stored v1 settings use the old six-input layout. Shift the feeds
+    # together, including explicit fallback/conflict routes; Black stays Black.
+    if previous is None:
+        if type(value.get("version")) is not int or value["version"] not in (1, SETTINGS_VERSION):
+            raise ValueError("Unsupported configuration version")
+    legacy = previous is None and value["version"] == 1
+
+    def source(raw, name, receiver=False):
+        lower = (1 if legacy else FIRST_RECEIVER_SOURCE) if receiver else 0
+        source_id = integer(raw, lower, 6 if legacy else ATEM_INPUT_COUNT, name)
+        return source_id + 1 if legacy and source_id else source_id
+
     result = copy.deepcopy(previous if previous is not None else defaults())
     address = text(value.get("atemIp"), 0, 15, "ATEM IPv4 address")
     if address:
@@ -40,8 +57,10 @@ def validate(value, previous=None):
             raise ValueError("ATEM address must be a unicast IPv4 address")
     result["atemIp"] = address
     for key, lo, hi in [("acquireMs", 0, 60000), ("releaseMs", 0, 60000),
-                        ("switchIntervalSec", 1, 86400), ("conflictSource", 0, 6), ("fallbackSource", 0, 6)]:
+                        ("switchIntervalSec", 1, 86400)]:
         result[key] = integer(value.get(key), lo, hi, key)
+    for key in ("conflictSource", "fallbackSource"):
+        result[key] = source(value.get(key), key)
     if value.get("multiPolicy") not in ("round_robin", "priority", "conflict"):
         raise ValueError("Unknown multiple-lock policy")
     result["multiPolicy"] = value["multiPolicy"]
@@ -49,7 +68,7 @@ def validate(value, previous=None):
         raise ValueError("respectExternalControl must be boolean")
     result["respectExternalControl"] = value["respectExternalControl"]
     inputs = value.get("inputs")
-    if not isinstance(inputs, list) or len(inputs) != 6:
+    if not isinstance(inputs, list) or len(inputs) != RECEIVER_COUNT:
         raise ValueError("Exactly six input configurations are required")
     result["inputs"] = []
     used = set()
@@ -57,8 +76,8 @@ def validate(value, previous=None):
         if not isinstance(item, dict):
             raise ValueError("Invalid input configuration")
         entry = {"label": text(item.get("label"), 1, 32, "receiver label")}
-        for key in ("source", "priority"):
-            entry[key] = integer(item.get(key), 1, 6, key)
+        entry["source"] = source(item.get("source"), "source", receiver=True)
+        entry["priority"] = integer(item.get("priority"), 1, RECEIVER_COUNT, "priority")
         for key in ("enabled", "activeHigh"):
             if type(item.get(key)) is not bool:
                 raise ValueError(f"{key} must be boolean")
@@ -76,8 +95,6 @@ def validate(value, previous=None):
     # Only local file loading can change the serial path. Never accept arbitrary
     # OS device paths, network settings, or host commands from the dashboard.
     if previous is None:
-        if value.get("version") != 1:
-            raise ValueError("Unsupported configuration version")
         result["serialDevice"] = text(value.get("serialDevice"), 6, 512, "serialDevice")
         if not result["serialDevice"].startswith("/dev/"):
             raise ValueError("serialDevice must be an explicit /dev/ device path")

@@ -326,7 +326,9 @@ void manualAction() {
   }
   uint16_t source = 0;
   if (action == "program" || action == "preview") {
-    if (!doc["source"].is<uint16_t>() || doc["source"].as<uint16_t>() > 6) { jsonError(400, "Source must be Black (0) or input 1–6"); return; }
+    if (!doc["source"].is<uint16_t>() || doc["source"].as<uint16_t>() > datv::kAtemInputCount) {
+      jsonError(400, "Source must be Black (0) or input 1–10"); return;
+    }
     source = doc["source"].as<uint16_t>();
   }
   const bool reconnecting = action != "preview" && pauseAutomatic("Manual on-air control; automation paused");

@@ -124,7 +124,7 @@ uint32_t datv_mode(Core* c, uint32_t automatic, uint32_t now) {
   return 1;
 }
 uint32_t datv_action(Core* c, uint32_t action, uint32_t source, uint32_t now) {
-  if (action > 4 || source > 6) return 0;
+  if (action > 4 || source > datv::kAtemInputCount) return 0;
   if (action != 1) c->pause(now, "Manual on-air action; automation paused");
   bool accepted = false;
   switch (action) {

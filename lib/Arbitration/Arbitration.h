@@ -5,7 +5,10 @@
 #include <cstdint>
 
 namespace datv {
+// Receiver contacts are independent of the ATEM 1 M/E Production Studio 4K crosspoints.
 constexpr std::size_t kInputCount = 6;
+constexpr uint16_t kFirstReceiverSource = 2;  // Input 1 is the Raspberry Pi (HDMI).
+constexpr uint16_t kAtemInputCount = 10;
 constexpr uint16_t kNoSource = 0xffff;
 
 enum class MultiPolicy : uint8_t { RoundRobin, Priority, Conflict };
@@ -13,7 +16,7 @@ enum class MultiPolicy : uint8_t { RoundRobin, Priority, Conflict };
 struct InputRule {
   bool enabled = true;
   bool activeHigh = true;
-  uint16_t source = 1;
+  uint16_t source = kFirstReceiverSource;
   uint8_t priority = 1;
 };
 

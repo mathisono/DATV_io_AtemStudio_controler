@@ -1,8 +1,7 @@
 # DATV receiver lock → ATEM controller
 
 Two maintained deployment targets watch six DVB-S2 receiver lock/alarm inputs and
-select the associated video input on an **original six-input Blackmagic ATEM
-Television Studio**:
+switch Program on **M/E 1 of the Blackmagic ATEM 1 M/E Production Studio 4K**:
 
 - **LattePanda 3 Delta / Linux Mint**, using the onboard Arduino over internal USB.
   Start with the [LattePanda deployment guide](docs/lattepanda.md).
@@ -29,7 +28,8 @@ an onboard Arduino input reader plus a Linux host service.
 
 ```mermaid
 flowchart TD
-    RX["Six DVB-S2 receivers"] -->|"HDMI / SDI video"| ATEM["ATEM Television Studio"]
+    PI["Raspberry Pi"] -->|"HDMI 1"| ATEM["ATEM 1 M/E Production Studio 4K"]
+    RX["Six ProView receivers"] -->|"SDI 2–7"| ATEM
     RX -->|"Six relay contacts"| DI["Contact-sensing interface"]
     DI -->|"3.3 V GPIO levels"| MCU["ESP32 controller"]
     WEB["Operator browser"] <-->|"Local web page"| MCU
@@ -42,13 +42,33 @@ LattePanda/ESP32/receiver/ATEM commissioning is still required.** See
 Receiver SNMP/XML polling and trap reception are **not implemented** in this
 version; the current lock indications come from qualified GPIO inputs.
 
+## ATEM input map
+
+| ATEM input | Connect | Controller |
+| --- | --- | --- |
+| 1 | Raspberry Pi via HDMI | Manual source; optional fallback or conflict source. No receiver alarm. |
+| 2–7 | ProView 1–6 via SDI, in order | Receiver 1 → input 2 through receiver 6 → input 7 |
+| 8–10 | Spare SDI | Manual sources, alternative receiver mappings or policy outputs |
+
+In ATEM Software Control, select **Settings → Sources → Input 1 → HDMI**.
+Input 1 shares its HDMI and SDI connectors. Set every feed, including the Pi,
+to **1080i59.94** and [verify the pictures](#video-compatibility) before arming.
+Use **M/E 1 source** on the dashboard to Preview or Take any input or Black.
+The default no-lock and conflict outputs remain Black.
+
+**Upgrading:** stored version 1 routes move from 1–6 to 2–7 on load. Each
+non-Black source increases by one, including custom receiver, fallback and
+conflict routes. Priorities, pins, labels and credentials stay the same. Check
+**Setup → Receiver mapping** against the cables while paused. The next settings
+save writes version 2. Setup always uses the actual ATEM input numbers.
+
 ## Included
 
-- Six independently enabled, named alarm channels mapped to ATEM inputs 1–6.
+- Six independently enabled, named alarm channels mapped to distinct SDI inputs 2–10.
 - Separate acquisition and loss qualification timers to filter alarm chatter.
 - Three selectable policies for multiple locked receivers: rotation, priority,
   or a designated source after a continuous multiple-lock delay.
-- Configurable no-lock fallback: ATEM Black or any input 1–6.
+- Configurable no-lock fallback: ATEM Black or any input 1–10, including the Pi.
 - Program/Preview selection, Cut, Auto transition, and Fade to black from the web
   page. Automatic source selection uses a direct Program cut.
 - Actual ATEM feedback drives tallies; accepting a command does not assert that
@@ -152,17 +172,15 @@ Detailed instructions and acceptance checks are in
 
 ## Video compatibility
 
-The original Television Studio has six usable external input channels. HDMI and
-SDI sockets shared by channels 3 and 4 do not create additional independent
-sources. All connected video must match the switcher's configured production
-standard. Frame synchronization is not arbitrary resolution/frame-rate
-conversion. Receiver lock alone cannot prove the ATEM accepts that receiver's
-video output. Configure production format and the shared HDMI/SDI inputs using
-the appropriate Blackmagic software before testing this controller.
+Select the same production standard on the ATEM and every source. A Pi sending
+1080p60 does not match 1080i59.94. Check the actual HDMI picture; use a standards
+converter if the Pi cannot produce the selected format. The six receivers connect
+directly by decoded SDI, not ASI. A qualified alarm does not prove a valid picture.
 
-This dashboard implements the listed switching controls. It does not configure
-ATEM video standards, HDMI/SDI connector selection, audio mixing, media pools,
-keyers, or firmware updates.
+The controller operates M/E 1 over Ethernet. Set the connector and video standard
+in ATEM Software Control. See the [Blackmagic ATEM Production Studio Switchers
+manual](https://documents.blackmagicdesign.com/UserManuals/ATEM_Production_Studio_Switchers_Manual.pdf?_v=1733817610000#page=9)
+and [Blackmagic ATEM developer resources](https://www.blackmagicdesign.com/developer/products/atem/resources).
 
 ## Development and tests
 

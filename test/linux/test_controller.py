@@ -26,11 +26,11 @@ def packet(flags, session, sequence=0, payload=b"", ack=0):
 def block(name, payload=b""):
     return struct.pack("!HH4s", 8 + len(payload), 0, name.encode()) + payload
 
-def handshake(native, now=0):
+def handshake(native, now=0, program=1):
     native.call("start", now, 0x1234)
     hello = packet(2, 0x1234, payload=b"\x02" + bytes(7))
     native.call("receive", hello, len(hello), now+1)
-    initial = packet(1, 0x8001, 1, block("PrgI", bytes([0, 0, 0, 1])) +
+    initial = packet(1, 0x8001, 1, block("PrgI", bytes([0, 0, 0, program])) +
                      block("PrvI", bytes([0, 0, 0, 2])) + block("InCm"))
     native.call("receive", initial, len(initial), now+2)
     native.call("tick", now+2)
@@ -54,10 +54,33 @@ class NativeIntegration(unittest.TestCase):
         self.assertFalse(self.core.status().automatic)
         self.assertTrue(self.core.call("mode", 1, 5))
         self.core.call("tick", 6)
-        self.assertEqual(self.core.status().desired, 2)
+        self.assertEqual(self.core.status().desired, 3)
         self.assertEqual(self.packets[-1][16:20], b"CPgI")
-        self.assertEqual(self.packets[-1][-2:], b"\x00\x02")
+        self.assertEqual(self.packets[-1][-2:], b"\x00\x03")
         self.assertEqual(self.core.status().program, 1) # no optimistic tally
+
+    def test_receiver_six_can_take_last_sdi_and_feedback_confirms(self):
+        self.config["inputs"][5]["source"] = 10
+        self.core.configure(settings.validate(self.config), 0)
+        handshake(self.core)
+        self.core.call("inputs", 31, 1, 4)  # D9 active low
+        self.assertTrue(self.core.call("mode", 1, 5))
+        self.core.call("tick", 6)
+        self.assertEqual(self.packets[-1][16:24], b"CPgI" + bytes([0, 0, 0, 10]))
+        self.assertEqual(self.core.status().program, 1)
+        feedback = packet(1, 0x8001, 2, block("PrgI", bytes([0, 0, 0, 10])))
+        self.core.call("receive", feedback, len(feedback), 7)
+        self.core.call("tick", 8)
+        self.assertEqual(self.core.status().program, 10)
+        self.assertTrue(self.core.status().automatic)
+
+    def test_manual_pi_and_spare_inputs(self):
+        handshake(self.core, program=2)
+        self.assertTrue(self.core.call("action", 1, 10, 4))
+        self.assertEqual(self.packets[-1][16:24], b"CPvI" + bytes([0, 0, 0, 10]))
+        self.assertTrue(self.core.call("action", 0, 1, 5))
+        self.assertEqual(self.packets[-1][16:24], b"CPgI" + bytes([0, 0, 0, 1]))
+        self.assertFalse(self.core.call("action", 0, 11, 6))
 
     def test_stale_inputs_cancel_unacked_take_and_require_rearm(self):
         handshake(self.core)
@@ -79,7 +102,7 @@ class NativeIntegration(unittest.TestCase):
         self.assertFalse(self.core.status().automatic, "Recovery does not silently rearm")
 
     def test_external_takeover_and_config_pause(self):
-        handshake(self.core)
+        handshake(self.core, program=2)
         self.core.call("inputs", 62, 1, 4) # receiver 1 already on Program
         self.core.call("mode", 1, 5)
         self.core.call("tick", 6)
@@ -190,14 +213,19 @@ class HostIntegration(unittest.TestCase):
             token = result["csrfToken"]
             self.assertEqual(request("POST", "/api/mode", {"mode": "auto"})[0], 403)
             self.assertEqual(request("POST", "/api/mode", {"mode": "auto"}, token)[0], 409)
+            self.assertEqual(request("POST", "/api/action", {"action": "preview", "source": 10}, token)[0], 409)
+            self.assertEqual(request("POST", "/api/action", {"action": "preview", "source": 11}, token)[0], 400)
             invalid = settings.public(self.config)
             invalid["acquireMs"] = True
             self.assertEqual(request("POST", "/api/config", invalid, token)[0], 400)
             valid = settings.public(self.config)
-            valid["multiPolicy"] = "conflict"
+            valid.update(multiPolicy="conflict", fallbackSource=1, conflictSource=9)
+            valid["inputs"][0]["source"] = 10
             self.assertEqual(request("POST", "/api/config", valid, token)[0], 200)
             saved = settings.validate(json.loads(self.path.read_text()))
             self.assertEqual(saved["multiPolicy"], "conflict")
+            self.assertEqual(saved["inputs"][0]["source"], 10)
+            self.assertEqual((saved["fallbackSource"], saved["conflictSource"]), (1, 9))
             self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
             valid["adminPassword"] = "replacement-test-password"
             self.assertTrue(request("POST", "/api/config", valid, token)[1]["reauthRequired"])
@@ -248,7 +276,7 @@ class HostIntegration(unittest.TestCase):
                 except BlockingIOError:
                     break
             self.assertEqual(len(commands), 1)
-            self.assertEqual(commands[0][-2:], b"\x00\x02")
+            self.assertEqual(commands[0][-2:], b"\x00\x03")
             self.now = 1.2
             c.tick()
             self.assertEqual(c.status()["mode"], "manual")
@@ -275,9 +303,26 @@ class HostIntegration(unittest.TestCase):
             invalid[key] = value
             with self.assertRaises(ValueError):
                 settings.validate(invalid, self.config)
-        valid["inputs"][1]["source"] = 1
-        with self.assertRaises(ValueError):
-            settings.validate(valid, self.config)
+        valid["inputs"][0]["source"] = 10
+        for key, value in [("source", 0), ("source", 1), ("source", 10), ("source", 11), ("priority", 7)]:
+            invalid = copy.deepcopy(valid)
+            invalid["inputs"][1][key] = value
+            with self.assertRaises(ValueError):
+                settings.validate(invalid, self.config)
+
+    def test_pi_is_reserved_and_legacy_settings_shift_once(self):
+        self.assertEqual([i["source"] for i in self.config["inputs"]], [2, 3, 4, 5, 6, 7])
+        old = copy.deepcopy(self.config)
+        old.update(version=1, fallbackSource=0, conflictSource=6)
+        for item, source in zip(old["inputs"], [6, 2, 3, 4, 5, 1]):
+            item["source"] = source
+        migrated = settings.validate(old)
+        self.assertEqual([i["source"] for i in migrated["inputs"]], [7, 3, 4, 5, 6, 2])
+        self.assertEqual((migrated["fallbackSource"], migrated["conflictSource"]), (0, 7))
+        self.assertEqual(migrated["adminPassword"], self.config["adminPassword"])
+        self.assertEqual(settings.validate(migrated), migrated)
+        old["fallbackSource"] = 1
+        self.assertEqual(settings.validate(old)["fallbackSource"], 2)
 
 if __name__ == "__main__":
     unittest.main()

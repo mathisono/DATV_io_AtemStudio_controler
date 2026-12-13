@@ -6,6 +6,9 @@
   const state = { status: null, reachable: false, busy: false, polling: false,
     dirty: false, formReady: false, configSignature: '', eventSignature: '',
     rebootRequired: false, reauthRequired: false };
+  const RECEIVER_COUNT = 6;
+  const FIRST_RECEIVER_SOURCE = 2;
+  const ATEM_INPUT_COUNT = 10;
   const cards = [];
   const mappings = [];
   const policyText = {
@@ -23,16 +26,16 @@
     priority: 'Multiple GPI inputs are qualified. Following the highest-priority input.'
   };
 
-  function sourceOptions(select, includeBlack) {
-    for (let source = includeBlack ? 0 : 1; source <= 6; source++) {
+  function sourceOptions(select, firstSource) {
+    for (let source = firstSource; source <= ATEM_INPUT_COUNT; source++) {
       const option = document.createElement('option');
       option.value = String(source);
-      option.textContent = source === 0 ? 'Black' : `Input ${source}`;
+      option.textContent = source === 0 ? 'Black' : source === 1 ? 'Input 1 · Raspberry Pi' : `Input ${source}`;
       select.appendChild(option);
     }
   }
 
-  for (let index = 0; index < 6; index++) {
+  for (let index = 0; index < RECEIVER_COUNT; index++) {
     const card = $('input-template').content.firstElementChild.cloneNode(true);
     card.querySelector('.input-number').textContent = `RECEIVER ${index + 1}`;
     card.querySelector('.input-label').textContent = `Receiver ${index + 1}`;
@@ -47,11 +50,11 @@
       field.name = `receiver-${index}-${key}`;
       field.setAttribute('aria-label', `Receiver ${index + 1} ${key === 'active-high' ? 'GPIO HIGH means asserted' : key.replace('-', ' ')}`);
     }
-    sourceOptions(mapping.querySelector('.map-source'), false);
+    sourceOptions(mapping.querySelector('.map-source'), FIRST_RECEIVER_SOURCE);
     $('input-settings').appendChild(mapping);
     mappings.push(mapping);
   }
-  document.querySelectorAll('.source-select').forEach((select) => sourceOptions(select, true));
+  document.querySelectorAll('.source-select').forEach((select) => sourceOptions(select, 0));
 
   function field(name) { return form.elements.namedItem(name); }
   function number(value, fallback = 0) { return Number.isFinite(Number(value)) ? Number(value) : fallback; }
@@ -74,6 +77,7 @@
   function sourceLabel(source, inputs) {
     if (source == null) return 'Waiting for the switcher';
     if (source === 0) return 'Internal black source';
+    if (source === 1) return 'Raspberry Pi · HDMI';
     const mapped = (inputs || []).filter((input) => input.source === source);
     return mapped.length ? mapped.map((input) => input.label || `Receiver ${input.index + 1}`).join(' / ') : `ATEM source ${source}`;
   }
@@ -97,14 +101,20 @@
     $('view-setup').hidden = tab !== 'setup';
   }
 
+  function actionSource(button) {
+    const value = button.closest('.manual-source') ? $('manual-source').value : button.dataset.source;
+    return value === '' ? NaN : Number(value);
+  }
+
   function updateAvailability() {
     const status = state.status;
     const canWrite = state.reachable && Boolean(status && status.csrfToken) && !state.busy && !state.reauthRequired;
     const canControl = canWrite && Boolean(status.atem && status.atem.connected);
+    $('manual-source').disabled = !canControl;
     document.querySelectorAll('[data-action]').forEach((button) => {
       const needsSource = button.dataset.action === 'program' || button.dataset.action === 'preview';
-      const source = Number(button.dataset.source);
-      button.disabled = !canControl || (needsSource && (!Number.isInteger(source) || source < 0 || source > 6));
+      const source = actionSource(button);
+      button.disabled = !canControl || (needsSource && (!Number.isInteger(source) || source < 0 || source > ATEM_INPUT_COUNT));
     });
     $('resume-auto').disabled = !canControl || status.mode === 'auto' || status.arduino?.fresh === false;
     $('pause-auto').disabled = !canWrite || status.mode !== 'auto';
@@ -184,7 +194,7 @@
     mappings.forEach((mapping, index) => {
       const input = config.inputs?.[index] || {};
       mapping.querySelector('.map-label').value = input.label || `Receiver ${index + 1}`;
-      mapping.querySelector('.map-source').value = String(input.source ?? index + 1);
+      mapping.querySelector('.map-source').value = String(input.source ?? index + FIRST_RECEIVER_SOURCE);
       mapping.querySelector('.map-priority').value = String(input.priority ?? index + 1);
       mapping.querySelector('.map-enabled').checked = Boolean(input.enabled);
       mapping.querySelector('.map-active-high').checked = input.activeHigh !== false;
@@ -232,7 +242,7 @@
   function renderDiagnostics(status) {
     const body = $('gpio-diagnostics');
     body.replaceChildren();
-    for (let index = 0; index < 6; index++) {
+    for (let index = 0; index < RECEIVER_COUNT; index++) {
       const input = status?.inputs?.find((entry) => entry.index === index);
       const known = inputKnown(input, status);
       // Derive from the applied status, never unsaved form edits. Older ESP32
@@ -291,7 +301,7 @@
     const atem = status.atem || {};
     for (const type of ['program', 'preview']) {
       const source = atem[type];
-      $(`${type}-source`).textContent = source == null ? '—' : source === 0 ? 'Black' : `${source >= 1 && source <= 6 ? 'Input' : 'Source'} ${source}`;
+      $(`${type}-source`).textContent = source == null ? '—' : source === 0 ? 'Black' : `${source >= 1 && source <= ATEM_INPUT_COUNT ? 'Input' : 'Source'} ${source}`;
       $(`${type}-label`).textContent = sourceLabel(source, status.inputs);
     }
     const automatic = status.automatic || {};
@@ -409,6 +419,7 @@
   }
 
   document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => chooseTab(button.dataset.tab)));
+  $('manual-source').addEventListener('change', updateAvailability);
   $('dismiss-notification').addEventListener('click', () => { $('notification').hidden = true; });
   $('reload-dashboard').addEventListener('click', () => window.location.reload());
   $('resume-auto').addEventListener('click', () => mutate('/api/mode', { mode: 'auto' }, 'Automatic routing resumed. Check Program feedback above.'));
@@ -416,7 +427,7 @@
   document.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => {
     const action = button.dataset.action;
     const body = { action };
-    if (action === 'program' || action === 'preview') body.source = Number(button.dataset.source);
+    if (action === 'program' || action === 'preview') body.source = actionSource(button);
     mutate('/api/action', body, 'Command accepted. Waiting for ATEM feedback.');
   }));
   form.addEventListener('input', () => { state.dirty = true; updateAvailability(); });

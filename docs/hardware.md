@@ -8,7 +8,7 @@ Use an **Olimex ESP32-POE-ISO with an ESP32-WROOM module**, six electrically con
 
 The board provides 100 Mb Ethernet, IEEE 802.3af PoE, and a USB programming interface. Its isolated PoE supply is useful when attaching a computer for commissioning. **“ISO” describes isolation of the PoE power circuit; it does not isolate the GPIO inputs from the receivers.** Those require their own input interface. [Olimex product and variants](https://www.olimex.com/Products/IoT/ESP32/ESP32-POE-ISO/open-source-hardware), [manufacturer manual, GPIO/power sections](https://www.olimex.com/Products/IoT/ESP32/ESP32-POE-ISO/resources/ESP32-POE-user-manual.pdf).
 
-The ESP32 carries control information only. Each demodulator's decoded HDMI/SDI output connects to its associated ATEM video input independently of the alarm cable. Check that the alarm actually means usable decoded video, rather than only RF carrier or transport-stream lock. The controller cannot establish valid video by measuring a logic voltage.
+The ESP32 carries control information only. Connect the Raspberry Pi to HDMI 1 and ProView decoded SDI outputs to inputs 2–7 of the [ATEM 1 M/E Production Studio 4K](../README.md#atem-input-map), independently of the alarm cables. Check that the alarm actually means usable decoded video, rather than only RF carrier or transport-stream lock. The controller cannot establish valid video by measuring a logic voltage.
 
 ### Bill of materials
 
@@ -24,7 +24,10 @@ The ESP32 carries control information only. Each demodulator's decoded HDMI/SDI 
 
 Olimex's manual limits the combined external load on this board's 5 V and 3.3 V outputs to approximately **1 W**. Include the input-interface load in the power budget. The ATEM uses its own supply; this project does not power it.
 
-## Identified receiver: Harmonic ProView 7100
+## Harmonic ProView contacts
+
+For the **ProView 7000**, follow the [7000 commissioning guide](receivers/proview-7000-commissioning.md).
+Its 9-pin connector differs from the 7100's 15-pin connector.
 
 The ProView 7100 has **five configurable dry-contact relays** at its GPI connector.
 This supersedes the original assumption of a powered HIGH-on-lock output. Allocate
@@ -99,8 +102,7 @@ For a direct non-inverting interface, use an actively driven, correctly powered 
 
 ## Receiver output types
 
-The installed receiver model is now identified as the ProView 7100, with documented
-dry contacts. Its actual connector revision, contact ratings and configured
+Both ProView models use dry contacts. The actual connector revision, contact ratings and configured
 fault/power behavior still need to be checked on the delivered units. The table
 below is a reference for other receivers or external alarm interfaces; it does
 not imply that the ProView provides each of these output types.

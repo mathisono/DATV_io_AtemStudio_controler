@@ -2,14 +2,14 @@
 
 For **LattePanda 3 Delta / Linux Mint** and its onboard Arduino, use the [separate deployment guide](lattepanda.md). This page retains the ESP32 installation steps.
 
-This firmware runs on the ESP32 and serves its control page locally. The original ATEM Television Studio receives commands over Ethernet. The ESP32 does not connect to the ATEM by USB or RS-232, and no computer is required after configuration.
+This firmware runs on the ESP32 and serves its control page locally. The Blackmagic ATEM 1 M/E Production Studio 4K receives commands over Ethernet. The ESP32 does not connect to the ATEM by USB or RS-232, and no computer is required after configuration.
 
 ## 1. Choose the board and input interface
 
 Use the **Olimex ESP32-POE-ISO WROOM** for the wired installation, or the **ESP32-WROOM Wi-Fi development environment** for initial bench work. Read [hardware.md](hardware.md) before attaching receiver alarm outputs. The two environments have different GPIO assignments and default input polarities.
 
-The identified **Harmonic ProView 7100 uses dry-contact relays**. Read the
-[receiver compatibility review](receivers/harmonic-proview-7100.md), confirm the
+The ProViews use dry-contact relays. Read the [ProView 7000 bench guide](receivers/proview-7000-commissioning.md)
+or [7100 review](receivers/harmonic-proview-7100.md) for the matching model, confirm the
 actual GPI pinout and configure the desired alarm assignments before connecting
 it. The contact-sensing interface supplies its own sensing voltage. The production
 firmware defaults to `activeHigh=false`; retain that only if the complete
@@ -77,9 +77,9 @@ The control page uses HTTP Basic authentication and a token on write requests. U
 
 **Automation starts disarmed after every boot.** First verify the connection and configuration; explicitly choose **Resume Auto** only when the installation is ready.
 
-For each enabled alarm, set its name, associated ATEM input and electrical polarity. The alarm channel and ATEM source number are a mapping: alarm 1 can control an ATEM input other than 1 if that is how the cables are connected. Each enabled alarm must map to a distinct ATEM input. Disable unused alarm channels. Saving settings pauses automation and restarts input qualification; review the resulting lock indications before resuming.
+For each enabled alarm, set its name, associated ATEM input and electrical polarity. Alarms 1–6 default to SDI 2–7. Each enabled alarm must map to a distinct SDI input in 2–10. Disable unused alarm channels. Saving settings pauses automation and restarts input qualification; review the resulting lock indications before resuming.
 
-The original Television Studio has six external source channels. HDMI and SDI connectors shared by its channels 3 and 4 do not create extra independent inputs. Establish the connector selection and video production standard in the Blackmagic software before commissioning automatic selection.
+Set **input 1 to HDMI** in ATEM Software Control for the Raspberry Pi. Set the switcher, Pi and ProViews to **1080i59.94**. Review the [input map and upgrade notes](../README.md#atem-input-map), especially custom fallback and conflict sources.
 
 Configure these timing and arbitration options deliberately:
 
@@ -98,7 +98,7 @@ The default five-minute setting is a **dwell time for rotation while multiple re
 
 Perform these checks with the ATEM's Program output off air or connected to a test destination. Software tests validate the state machine and protocol handling, but do not prove the receiver wiring, a real Ethernet PHY, or a particular ATEM firmware version works.
 
-1. **Confirm manual control.** With automation disarmed, connect to the ATEM from the web page and select known sources. Compare the page's returned Program state with the ATEM's actual Program output. A command being sent is not the same as receiving state confirmation.
+1. **Confirm manual control.** With automation disarmed, use **M/E 1 source** to Preview and Take the Pi on 1, receivers on 2–7 and a test feed on 10. Compare the page's returned Program state with the ATEM's actual Program output. A command being sent is not the same as receiving state confirmation.
 2. **Prove alarm meaning and polarity.** On each ProView, compare normal reception, RF loss, decoder failure with RF still locked, boot, receiver power-off and unplugged alarm cable while watching raw/interpreted input status. Each unhealthy case must become ineligible. Do not assume NC means healthy or that merely changing polarity fixes indistinguishable relay states. Current firmware reads GPIO only and has no ProView SNMP/XML or network-freshness check. Complete the receiver review's truth table and resolve any ambiguous states before arming.
 3. **Prove the mapping.** Enable one receiver at a time, arm automation and verify that its actual associated video appears on Program after the acquisition interval. Repeat for all six inputs.
 4. **Test overlap.** Lock two receivers together and verify the chosen multiple-lock policy. For a quick bench test, temporarily shorten the dwell interval; restore it to 300 seconds afterward. Repeat with a third receiver and with the current source losing lock.
@@ -107,7 +107,7 @@ Perform these checks with the ATEM's Program output off air or connected to a te
 7. **Test reconnection.** Disconnect and restore the controller's Ethernet. The page must report the connection loss and recover ATEM state after reconnecting. Verify that the live source decision reflects current lock inputs rather than stale queued selections.
 8. **Test a restart.** Power-cycle the controller. Settings should survive, but automation must remain disarmed until Resume Auto is selected. Include this deliberate operator step in station startup procedures.
 
-The controller reacts to the receiver's alarm; it does not verify the picture content. Confirm that all receiver video outputs are accepted by the ATEM at the selected standard. The original ATEM's frame synchronizers do not convert arbitrary input resolutions or frame rates. See [Blackmagic's original technical specifications](https://performancepcus.com/wp-content/uploads/2016/10/atem-television-studio-techspecs.pdf).
+The controller reacts to the receiver's alarm; it does not verify the picture content. Confirm that all receiver video outputs are accepted by the ATEM at the selected standard. Also verify the Pi’s actual HDMI format. Frame synchronization does not correct a mismatched video standard. See [video compatibility](../README.md#video-compatibility).
 
 ## 7. Update and keep an installation record
 

@@ -134,26 +134,28 @@ void fixedConflictOutput() {
   auto settings = config();
   settings.acquireMs = settings.releaseMs = 0;
   settings.policy = datv::MultiPolicy::Conflict;
-  settings.conflictSource = 6;
+  settings.inputs[0].source = 7;
+  settings.conflictSource = 10;
+  settings.fallbackSource = 1;  // Pi, selected explicitly
   datv::Arbitration controller(settings);
   std::array<bool, 6> raw{true, true, false, false, false, false};
   controller.sample(raw, 100);
   controller.setAutomatic(true, 100);
-  CHECK(controller.selection().source == 1);
+  CHECK(controller.selection().source == 7);
   controller.sample(raw, 300099);
-  CHECK(controller.selection().source == 1);
+  CHECK(controller.selection().source == 7);
   controller.sample(raw, 300100);
-  CHECK(controller.selection().source == 6);  // Designated output need not have its own lock.
+  CHECK(controller.selection().source == 10);  // Designated output need not have its own lock.
   CHECK(std::string(controller.selection().reason) == "conflict_output");
   raw[1] = false;
   controller.sample(raw, 300101);
-  CHECK(controller.selection().source == 1);
+  CHECK(controller.selection().source == 7);
   raw[1] = true;
   controller.sample(raw, 300102);
   CHECK(controller.selection().remainingMs == 300000);  // Competition must be continuous.
   raw[0] = raw[1] = false;
   controller.sample(raw, 300103);
-  CHECK(controller.selection().source == 0);
+  CHECK(controller.selection().source == 1);
 }
 
 void manualPauseAndReconfigure() {

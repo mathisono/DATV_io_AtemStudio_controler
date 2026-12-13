@@ -36,14 +36,17 @@ for the receiver pinout, contact tests and **Setup → GPIO diagnostics**. The l
 `linux/gpio_probe.py` serial test and firmware-specific SNMP capture commands.
 The dashboard's QUALIFIED state means qualified GPI, not independently verified video.
 
-| Receiver alarm | Arduino digital pin | Snapshot bit |
-| --- | --- | --- |
-| 1 | D4 | 0 |
-| 2 | D5 | 1 |
-| 3 | D6 | 2 |
-| 4 | D7 | 3 |
-| 5 | D8 | 4 |
-| 6 | D9 | 5 |
+The **ATEM 1 M/E Production Studio 4K** uses HDMI input 1 for the Raspberry Pi.
+Select HDMI for input 1 in ATEM Software Control. The Pi uses no Arduino pin.
+
+| Receiver alarm | Arduino digital pin | Snapshot bit | Default ATEM SDI |
+| --- | --- | --- | --- |
+| 1 | D4 | 0 | 2 |
+| 2 | D5 | 1 | 3 |
+| 3 | D6 | 2 | 4 |
+| 4 | D7 | 3 | 5 |
+| 5 | D8 | 4 | 6 |
+| 6 | D9 | 5 | 7 |
 
 All six pins use `INPUT_PULLUP`. The default application polarity is **LOW =
 asserted**, suitable for a verified dry-contact or isolated open-collector
@@ -114,7 +117,9 @@ python3 linux/controller.py --config config.local.json
 ```
 
 Open **http://127.0.0.1:8080/** and sign in as `admin` with the generated password.
-Enter the ATEM address and verify mappings, polarity and actual Program feedback.
+Enter the ATEM address. While paused, check the [input map and upgrade notes](../README.md#atem-input-map).
+Preview the Pi and each receiver at **1080i59.94**. Verify polarity and actual
+Program feedback off air before resuming Auto.
 The service defaults to localhost. For a trusted, isolated control LAN, explicitly
 bind the LAN address with `--bind <LattePanda-control-LAN-IP>`. HTTP Basic
 credentials are not encrypted; use an HTTPS reverse proxy or an SSH tunnel when
