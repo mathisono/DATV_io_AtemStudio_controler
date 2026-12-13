@@ -26,24 +26,53 @@ DSK 1 command or retries an unconfirmed take over Ethernet.
 1. In ATEM Software Control set the remote serial port to **GVG** (GVG100),
    not VISCA. Record the switcher firmware. If GVG is absent, stop and record
    the available settings. The front-panel keypad is for Aux selection.
-2. Use an editor-to-switcher **four-wire RS-422** cable. Match adapter TX±
-   to switcher RX± and adapter RX± to switcher TX±. Confirm both DE-9 pinouts
-   before wiring; an RS-232 adapter, TTL UART or two-wire RS-485 link is unsuitable.
+2. Use **four-wire, full-duplex RS-422**. Check the [DE-9 reference](#de-9-cable-reference)
+   before wiring. RS-232, TTL UART and two-wire RS-485 are unsuitable.
 3. Set HDMI 1 for the Pi and SDI 2–7 for receivers 1–6. Verify 1080i59.94
    pictures. Set a MIX rate, exit Preview Transition, select background only,
    untie **both DSKs** and configure their fill/key sources. Serial cannot check
    DSK 2's tie. Keep it untied for the entire serial session.
 
+### DE-9 cable reference
+
+Blackmagic labels the diagram on [page 203 of the Production Studio manual](https://documents.blackmagicdesign.com/UserManuals/ATEM_Production_Studio_Switchers_Manual.pdf?_v=1733817610000#page=203)
+**PTZ**. It does not confirm the direction of the pairs in GVG100 mode.
+Use the adapter column only if the switcher's REMOTE port uses these same
+directions in GVG mode.
+
+| DE-9 pin | Blackmagic PTZ signal | USB adapter signal if confirmed |
+| --- | --- | --- |
+| 8 | RX− | TX− |
+| 3 | RX+ | TX+ |
+| 2 | TX− | RX− |
+| 7 | TX+ | RX+ |
+| 1, 4, 6, 9 | Ground | Follow the adapter's grounding instructions |
+| 5 | Unlisted | Leave open |
+
+The drawing shows `5 4 3 2 1` above `9 8 7 6`. Check the molded pin numbers;
+the opposite face is mirrored. Verify the adapter's own pinout by signal name.
+With the cable unplugged at both ends, check continuity for each wire and
+check for shorts between pairs before connecting.
+
 ## 2. Check the link before arming
 
 Stop the controller service if running. From the repo root, identify the adapter
 with `ls -l /dev/serial/by-id/`. Use its stable path, **not** the Arduino's.
-The first command below reads status. The others change the switcher; run
-one at a time with Program connected to a test destination.
+Start with a read-only check:
 
 ```sh
 atem_port=/dev/serial/by-id/REPLACE_WITH_RS422_ADAPTER
 python3 linux/gvg100.py "$atem_port" status
+```
+
+Compare `PGM`, `PVW` and `DSK1` with ATEM Software Control. If the read fails
+or disagrees, [troubleshoot the link](#if-the-switcher-does-not-respond) before
+sending commands. A timeout alone does not mean the pairs are reversed.
+
+The commands below **change the switcher**. Connect Program to a test
+destination and run one command at a time in the same shell.
+
+```sh
 python3 linux/gvg100.py "$atem_port" preview 7
 python3 linux/gvg100.py "$atem_port" program 2
 python3 linux/gvg100.py "$atem_port" mix 7

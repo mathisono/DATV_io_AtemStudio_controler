@@ -68,7 +68,9 @@ save writes version 2. Setup always uses the actual ATEM input numbers.
 The [setup and command guide](docs/serial-control.md) covers Program, Preview,
 Mix to source and DSK 1 on the LattePanda. The serial profile supports Black
 and inputs 1–8. DSK 2 requires the optional Ethernet connection. Direct serial
-control still needs an off-air test with the installed firmware.
+control still needs an off-air test with the installed firmware. Check the
+[DE-9 cable reference](docs/serial-control.md#de-9-cable-reference) before wiring:
+Blackmagic labels the published pinout for PTZ.
 
 ## Included
 
