@@ -136,6 +136,55 @@ void testCommandWireFormatAndFeedback() {
   assert(strcmp(session.state().product, "ATEM") == 0);
 }
 
+void testOperatorMixAndKeys() {
+  Wire wire;
+  atem::Session session(&Wire::send, &wire);
+  initialize(session);
+  assert(!session.mixTo(7, 30, 3));  // Do not assume TIE is off.
+  assert(!session.setDsk(1, true, 3));
+  Bytes state = block("TrPs", {0, 0, 0, 0, 0, 0});
+  append(state, block("DskP", {0, 0, 25, 0}));
+  append(state, block("DskP", {1, 1, 25, 0}));
+  append(state, block("DskS", {0, 1, 0, 0, 0, 0, 0, 0}));
+  append(state, block("DskS", {1, 0, 0, 0, 0, 0, 0, 0}));
+  receive(session, packet(atem::AckRequest, 0x8001, 2, state), 4);
+  assert(!session.mixTo(7, 30, 5));
+  assert(!session.autoDsk(1, 5));  // No protocol version yet.
+  state = block("DskP", {1, 0, 25, 0});
+  append(state, block("_ver", {0, 2, 0, 28}));
+  receive(session, packet(atem::AckRequest, 0x8001, 3, state), 6);
+  assert(session.mixTo(7, 30, 7));
+  Bytes mix = block("CPvI", {0, 0, 0, 7});
+  append(mix, block("CTTp", {3, 0, 0, 1}));
+  append(mix, block("CTMx", {0, 30, 0, 0}));
+  append(mix, block("DAut", {0, 0, 0, 0}));
+  assert(wire.sent.back() == packet(atem::AckRequest, 0x8001, 1, mix));
+  assert(session.state().program == 1 && session.state().preview == 2);
+  assert(!session.mixTo(6, 20, 8));  // An unresolved mix cannot stack another.
+  session.tick(88);
+  assert(wire.sent.back() == packet(atem::AckRequest | atem::IsRetransmit, 0x8001, 1, mix));
+  receive(session, packet(atem::AckReply, 0x8001, 0, {}, 1), 89);
+  assert(session.autoDsk(1, 90));
+  assert(wire.sent.back() == packet(atem::AckRequest, 0x8001, 2, block("DDsA", {1, 0, 0, 0})));
+  receive(session, packet(atem::AckReply, 0x8001, 0, {}, 2), 91);
+  receive(session, packet(atem::AckRequest, 0x8001, 4, block("_ver", {0, 2, 0, 29})), 92);
+  assert(session.autoDsk(1, 93));
+  assert(wire.sent.back() == packet(atem::AckRequest, 0x8001, 3, block("DDsA", {0, 1, 0, 0})));
+  receive(session, packet(atem::AckReply, 0x8001, 0, {}, 3), 94);
+  assert(session.setDsk(0, false, 95));
+  assert(wire.sent.back() == packet(atem::AckRequest, 0x8001, 4, block("CDsL", {0, 0, 0, 0})));
+  assert(session.state().dsk[0].onAir);
+  assert(!session.setDsk(2, true, 95));
+  state = block("DskS", {0, 0, 0, 0, 0, 0, 0, 0});
+  append(state, block("DskS", {1, 1, 1, 1, 1, 3, 0, 0}));
+  receive(session, packet(atem::AckRequest, 0x8001, 5, state), 96);
+  assert(!session.state().dsk[0].onAir && session.state().dsk[1].transitioning);
+  assert(!session.setDsk(1, true, 97));
+  assert(!atem::validateCommandBlocks(block("DskS", {0, 1}).data(), 10));
+  session.stop();
+  assert(!session.state().dsk[0].valid && !session.state().dsk[1].tieValid);
+}
+
 void testLossRetryAndNoStaleReplay() {
   Wire wire;
   atem::Session session(&Wire::send, &wire);
@@ -317,6 +366,7 @@ void testTimeoutAndSendFailure() {
 int main() {
   testHandshakeAndStateGate();
   testCommandWireFormatAndFeedback();
+  testOperatorMixAndKeys();
   testLossRetryAndNoStaleReplay();
   testReorderDuplicatesAndGap();
   testSequenceWrapBothDirections();
@@ -324,5 +374,5 @@ int main() {
   testRetransmitRequestsAndQueueBound();
   testMalformedPacketsAndAtomicParsing();
   testTimeoutAndSendFailure();
-  puts("ATEM protocol: 9 scenario groups passed (including 32,769 command/ACK cycles).");
+  puts("ATEM protocol: 10 scenario groups passed (including 32,769 command/ACK cycles).");
 }

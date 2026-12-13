@@ -161,6 +161,12 @@ library, then restart. Keep `/var/lib/datv-atem/config.json` to retain settings.
 The systemd unit does not configure BIOS auto-power-on or a hardware watchdog;
 those remain machine commissioning tasks.
 
+## Optional operator port
+
+Use a separate serial adapter for [manual ATEM commands](serial-control.md).
+Enable it with `--control-serial` or `DATV_CONTROL_SERIAL`. Keep the internal
+Arduino port dedicated to the receiver snapshots described below.
+
 ## Serial protocol and failure behavior
 
 - USB CDC is opened at 115200, with DTR asserted. No 1200-baud reset is issued.

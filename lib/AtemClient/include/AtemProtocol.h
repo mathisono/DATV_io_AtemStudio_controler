@@ -4,6 +4,14 @@
 #include <stdint.h>
 
 // Feedback, not optimistic copies of commands sent by this controller.
+struct DownstreamKeyState {
+  bool valid = false;
+  bool onAir = false;
+  bool transitioning = false;
+  bool tieValid = false;
+  bool tied = false;
+};
+
 struct AtemState {
   bool programValid = false;
   bool previewValid = false;
@@ -14,6 +22,8 @@ struct AtemState {
   bool fadeToBlack = false;
   bool fadeToBlackTransitioning = false;
   bool inTransition = false;
+  bool previewTransition = false;
+  DownstreamKeyState dsk[2];
   uint32_t version = 0;
   char product[45] = {};
   uint32_t connectionGeneration = 0;
@@ -114,13 +124,24 @@ class Session {
   bool cut(uint32_t now);
   bool autoTransition(uint32_t now);
   bool fadeToBlack(uint32_t now);
+  // MIX selects background only. Zero frames leaves the switcher's rate alone.
+  bool mixTo(uint16_t input, uint8_t frames, uint32_t now);
+  // Downstream keyers use zero-based wire IDs (0, 1).
+  bool setDsk(uint8_t key, bool onAir, uint32_t now);
+  bool autoDsk(uint8_t key, uint32_t now);
 
   void noteForeignPacket() { ++stats_.foreignPackets; }
   void noteMalformedPacket() { ++stats_.malformedPackets; }
 
  private:
+  struct Command {
+    const char* name;
+    uint8_t data[4];
+  };
+  static constexpr size_t kMaxBlocks = 4;
   struct Pending {
-    uint8_t packet[24] = {};
+    uint8_t packet[kHeaderSize + 12 * kMaxBlocks] = {};
+    uint16_t length = 0;
     uint16_t sequence = 0;
     uint32_t createdAt = 0;
     uint32_t sentAt = 0;
@@ -167,6 +188,7 @@ class Session {
   void handleAcknowledgement(uint16_t sequence);
   void retransmitFrom(uint16_t sequence, uint32_t now);
   void retransmit(size_t index, uint32_t now);
+  bool commands(const Command* blocks, size_t count, uint32_t now);
   bool command(const char name[4], uint16_t input, uint32_t now);
   void deliver(const uint8_t* payload, size_t size, uint8_t flags, uint32_t now);
   void parseCommands(const uint8_t* payload, size_t size);

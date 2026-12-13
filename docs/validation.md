@@ -13,22 +13,22 @@ python3 linux/build.py
 python3 -m unittest discover -s test/linux -v
 npm ci --ignore-scripts
 npm test
-pio run -e esp32-poe-iso -e esp32dev_wifi
+pio run -e esp32-poe-iso -e esp32dev_wifi -e esp32-poe-iso-serial -e esp32dev_wifi-serial
 pio run -d firmware/lattepanda-inputs
 ```
 
 The native runner builds the real hardware-independent C++ modules with C++17,
 `-Wall -Wextra -Werror -pedantic`, then runs their scenario tests. It does not send
-network traffic to a real ATEM. There are 26 native scenario groups in total.
+network traffic to a real ATEM. There are 27 native scenario groups in total.
 
 | Area | Checked behavior |
 | --- | --- |
 | Alarm arbitration | Eight scenario groups: acquisition/release filtering, five-minute rotation, all six channels, source loss, priority/mapping, fixed conflict output, manual/reconfigure behavior, electrical inversion/disabled inputs, and wrapping timers |
-| ATEM UDP session | Nine scenario groups: initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
+| ATEM UDP session | Ten scenario groups: bundled MIX retries, DSK state and version-dependent AUTO, initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
 | Program coordination | Nine scenario groups: pending automatic requests versus external takeover, own feedback before ACK, feedback gaps, obsolete target cancellation, confirmation timeout, reconnect retry budget, and wrapping request timers |
 | Protocol sequence limit | 32,769 real command/ACK cycles within the native simulator exercise the outgoing 15-bit sequence rollover |
-| Web behavior | Actual dashboard assets under jsdom: HDMI Pi and spare SDI selection, mapped Take, actual-feedback-only Program tally, CSRF token refresh, safe text rendering, preserved unsaved edits, validation, Wi-Fi credential clearing, stale/disconnected state and password reauthentication |
-| Firmware | PlatformIO builds for Olimex `esp32-poe-iso` and generic WROOM `esp32dev_wifi`, including the embedded compressed web assets |
+| Web behavior | Actual dashboard assets under jsdom: HDMI Pi and spare SDI selection, mapped Take, DSK tally and loss of feedback, actual-feedback-only Program tally, CSRF token refresh, safe text rendering, preserved unsaved edits, validation, Wi-Fi credential clearing, stale/disconnected state and password reauthentication |
+| Firmware | PlatformIO builds for Olimex `esp32-poe-iso` and generic WROOM `esp32dev_wifi`, including the standard and `-serial` builds with embedded web assets |
 
 The protocol engine and Program coordinator additionally passed AddressSanitizer and UndefinedBehaviorSanitizer
 checks. In the restricted implementation environment, LeakSanitizer was disabled
@@ -47,6 +47,8 @@ workflow neither flashes hardware nor controls an on-air switcher.
   USB serial simulation, loopback UDP and a local HTTP server. They verify
   freshness, bounded serial parsing, stale/duplicate replies, startup/reconnect,
   automatic-command cancellation, actual Program feedback, operator takeover,
+  the [operator serial port](serial-control.md) through a pseudo-terminal and
+  loopback switcher, malformed commands, stale input and takeover during a pending take,
   source 10 commands and feedback, reservation of HDMI 1, migration of v1
   routes, authentication, CSRF, input validation and private atomic settings persistence.
 - Dashboard checks cover unknown Arduino inputs, arming restrictions, manual

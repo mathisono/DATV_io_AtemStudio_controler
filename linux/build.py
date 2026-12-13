@@ -12,8 +12,8 @@ def build():
     subprocess.run([
         *shlex.split(os.environ.get("CXX", "g++")), "-std=c++17", "-O2",
         "-Wall", "-Wextra", "-Werror", "-pedantic", "-shared", "-fPIC",
-        "-Ilib/Arbitration", "-Ilib/ProgramCoordinator", "-Ilib/AtemClient/include",
-        "linux/native.cpp", "lib/Arbitration/Arbitration.cpp",
+        "-Ilib/Arbitration", "-Ilib/ProgramCoordinator", "-Ilib/AtemClient/include", "-Ilib/SerialControl",
+        "linux/native.cpp", "lib/SerialControl/SerialControl.cpp", "lib/Arbitration/Arbitration.cpp",
         "lib/ProgramCoordinator/ProgramCoordinator.cpp", "lib/AtemClient/src/AtemProtocol.cpp",
         "-o", str(output)], cwd=ROOT, check=True)
     return output

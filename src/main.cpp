@@ -7,6 +7,7 @@
 #include <esp_timer.h>
 #include <esp_mac.h>
 #include <AtemClient.h>
+#include <SerialControl.h>
 #include "Arbitration.h"
 #include "ProgramCoordinator.h"
 #include "BoardProfile.h"
@@ -18,6 +19,13 @@ Settings settings;
 datv::Arbitration controller(datv::ArbitrationConfig{});
 datv::ProgramCoordinator programCoordinator;
 AtemClient atemClient;
+datv::SerialControl serialControl;
+// Commission with the normal image, then dedicate UART0 to a trusted operator.
+#ifdef DATV_SERIAL_CONTROL
+constexpr bool operatorPort = true;
+#else
+constexpr bool operatorPort = false;
+#endif
 WebServer server(80);
 
 struct Event { uint32_t uptimeMs = 0; char message[112]{}; };
@@ -38,7 +46,7 @@ void logEvent(const String& text) {
   strlcpy(entry.message, text.c_str(), sizeof(entry.message));
   eventHead = (eventHead + 1) % events.size();
   eventCount = min(eventCount + 1, events.size());
-  Serial.printf("[%lu] %s\n", static_cast<unsigned long>(entry.uptimeMs), entry.message);
+  if (!operatorPort) Serial.printf("[%lu] %s\n", static_cast<unsigned long>(entry.uptimeMs), entry.message);
 }
 
 bool ethernetReady() { return board::ethernet && ETH.linkUp() && static_cast<uint32_t>(ETH.localIP()) != 0; }
@@ -62,6 +70,23 @@ bool pauseAutomatic(const String& why) {
     logEvent("Unacknowledged commands abandoned; reconnecting ATEM");
   }
   return abandonUnacked;
+}
+
+void pollOperator() {
+  // Leave room for one full reply; never wait for more input or TX space.
+  for (unsigned i = 0; i < 128 && Serial.available() && Serial.availableForWrite() >= 102; ++i) {
+    const int ch = Serial.read();
+    if (ch < 0) break;
+    const char* reply = serialControl.feed(static_cast<uint8_t>(ch), millis(),
+        atemClient.session(), controller.automatic(),
+        [](void*, uint32_t) { pauseAutomatic("Serial on-air action; automation paused"); }, nullptr);
+    if (!reply) continue;
+    Serial.println(reply);
+    if (!strcmp(reply, "OK SENT")) {
+      ++acceptedCommands;
+      logEvent(String("Serial: ") + serialControl.lastLine());
+    } else if (!strcmp(reply, "ERR NOT_SENT")) ++applicationErrors;
+  }
 }
 
 void startSetupAp() {
@@ -252,6 +277,13 @@ void sendStatus() {
   switcher["inTransition"] = atemClient.connected() && state.transitionValid && state.inTransition;
   if (atemClient.connected() && state.fadeToBlackValid) switcher["fadeToBlack"] = state.fadeToBlack;
   else switcher["fadeToBlack"] = nullptr;
+  auto keys = switcher.createNestedArray("dsk");
+  for (const auto& key : state.dsk) {
+    if (!atemClient.connected() || !key.valid) { keys.add(nullptr); continue; }
+    auto status = keys.createNestedObject();
+    status["onAir"] = key.onAir;
+    status["inTransition"] = key.transitioning;
+  }
   switcher["product"] = state.product;
   switcher["version"] = state.version;
   switcher["lastRxMs"] = state.lastRxMs;
@@ -433,7 +465,7 @@ void setup() {
   snprintf(token, sizeof(token), "%08lx%08lx%08lx%08lx", static_cast<unsigned long>(esp_random()),
            static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()));
   csrfToken = token;
-  Serial.printf("\nDATV ATEM controller\nBoard: %s\nWeb username: admin\nDevice password: %s\nSetup AP: %s\n", board::name, settings.adminPassword.c_str(), apSsid.c_str());
+  if (!operatorPort) Serial.printf("\nDATV ATEM controller\nBoard: %s\nWeb username: admin\nDevice password: %s\nSetup AP: %s\n", board::name, settings.adminPassword.c_str(), apSsid.c_str());
   WiFi.setHostname(settings.hostname.c_str());
   WiFi.setSleep(false);
   if (!settings.wifiSsid.isEmpty()) {
@@ -456,6 +488,7 @@ void loop() {
   atemClient.tick();
   sampleInputs(now);
   observeAtem(now);
+  if (operatorPort) pollOperator();
   runAutomatic(now);
   server.handleClient();
   if (rebootScheduled && static_cast<uint32_t>(millis() - rebootAt) >= 500) ESP.restart();

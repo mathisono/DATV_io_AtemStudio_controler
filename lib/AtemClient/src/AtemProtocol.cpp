@@ -30,6 +30,8 @@ bool validKnownLength(const uint8_t* name, size_t bodySize) {
     return bodySize >= 4;
   }
   if (commandIs(name, "TrPs")) return bodySize >= 6;
+  if (commandIs(name, "DskS")) return bodySize >= 5;
+  if (commandIs(name, "DskP") || commandIs(name, "TrPr")) return bodySize >= 2;
   if (commandIs(name, "_pin")) return bodySize >= 1;
   return true;  // Unknown commands are safely skipped by their declared length.
 }
@@ -241,7 +243,7 @@ void Session::retransmit(size_t index, uint32_t now) {
   ++stats_.retransmissions;
   // The sequence stays unchanged, so an accepted non-idempotent command (CUT,
   // AUTO, FTB) is not intentionally executed twice if its ACK was lost.
-  transmit(item.packet, sizeof(item.packet));
+  transmit(item.packet, item.length);
 }
 
 void Session::retransmitFrom(uint16_t sequence, uint32_t now) {
@@ -264,7 +266,14 @@ void Session::retransmitFrom(uint16_t sequence, uint32_t now) {
 }
 
 bool Session::command(const char name[4], uint16_t input, uint32_t now) {
-  // An HTTP handler may run before the next regular tick. Do not accept work
+  Command block{name, {0, 0, 0, 0}};  // M/E 1 = index 0.
+  write16(block.data + 2, input);
+  return commands(&block, 1, now);
+}
+
+bool Session::commands(const Command* blocks, size_t count, uint32_t now) {
+  if (count == 0 || count > kMaxBlocks) return false;
+  // A manual command may arrive before the next regular tick. Do not accept work
   // on a connection whose last feedback/previous command has already expired.
   if (phase_ == Phase::Ready &&
       static_cast<uint32_t>(now - state_.lastRxMs) >= kReceiveTimeoutMs) {
@@ -283,15 +292,18 @@ bool Session::command(const char name[4], uint16_t input, uint32_t now) {
   item.createdAt = item.sentAt = now;
   Header header;
   header.flags = AckRequest;
-  header.length = sizeof(item.packet);
+  item.length = static_cast<uint16_t>(kHeaderSize + count * 12);
+  header.length = item.length;
   header.session = sessionId_;
   header.sequence = item.sequence;
   encodeHeader(item.packet, header);
-  write16(item.packet + 12, 12);  // 8-byte command header + 4-byte payload.
-  memcpy(item.packet + 16, name, 4);
-  // Byte 20 selects M/E 0. The source ID at 22 is zero for CUT/AUTO/FTB.
-  write16(item.packet + 22, input);
-  if (!transmit(item.packet, sizeof(item.packet))) {
+  for (size_t i = 0; i < count; ++i) {
+    uint8_t* dest = item.packet + kHeaderSize + 12 * i;
+    write16(dest, 12);
+    memcpy(dest + 4, blocks[i].name, 4);
+    memcpy(dest + 8, blocks[i].data, 4);
+  }
+  if (!transmit(item.packet, item.length)) {
     ++stats_.rejectedCommands;
     fail(Error::SendFailed, now);
     return false;
@@ -306,6 +318,41 @@ bool Session::setPreview(uint16_t input, uint32_t now) { return command("CPvI", 
 bool Session::cut(uint32_t now) { return command("DCut", 0, now); }
 bool Session::autoTransition(uint32_t now) { return command("DAut", 0, now); }
 bool Session::fadeToBlack(uint32_t now) { return command("FtbA", 0, now); }
+
+bool Session::mixTo(uint16_t input, uint8_t frames, uint32_t now) {
+  // Never fire AUTO with a tied key, while rehearsing, or mid-transition.
+  if (!state_.transitionValid || state_.inTransition || state_.previewTransition ||
+      state_.fadeToBlackTransitioning || frames > 250 || pendingCount_) return false;
+  for (const auto& key : state_.dsk) {
+    if (!key.tieValid || key.tied) return false;
+  }
+  // One reliable sequence: do not send AUTO separately if a setup packet is lost.
+  Command blocks[kMaxBlocks] = {
+      {"CPvI", {0, 0, 0, 0}},
+      {"CTTp", {3, 0, 0, 1}},  // Set next style = MIX and selection = BKGD only.
+  };
+  write16(blocks[0].data + 2, input);
+  size_t n = 2;
+  if (frames) blocks[n++] = {"CTMx", {0, frames, 0, 0}};
+  blocks[n++] = {"DAut", {0, 0, 0, 0}};
+  return commands(blocks, n, now);
+}
+
+bool Session::setDsk(uint8_t key, bool onAir, uint32_t now) {
+  if (key >= 2 || !state_.dsk[key].valid || state_.dsk[key].transitioning) return false;
+  const Command block{"CDsL", {key, static_cast<uint8_t>(onAir), 0, 0}};
+  return commands(&block, 1, now);
+}
+
+bool Session::autoDsk(uint8_t key, uint32_t now) {
+  if (key >= 2 || !state_.dsk[key].valid || state_.dsk[key].transitioning ||
+      !state_.version || pendingCount_) return false;
+  // Protocol 2.29 added a mask ahead of the key ID. A zero mask uses
+  // the normal AUTO direction. Do not guess the layout without _ver.
+  Command block{"DDsA", {0, 0, 0, 0}};
+  block.data[state_.version >= 0x0002001d ? 1 : 0] = key;
+  return commands(&block, 1, now);
+}
 
 void Session::parseCommands(const uint8_t* payload, size_t size) {
   // receive() already validated ALL blocks, so a malformed later block cannot
@@ -328,6 +375,17 @@ void Session::parseCommands(const uint8_t* payload, size_t size) {
     } else if (commandIs(name, "TrPs") && body[0] == 0) {
       state_.inTransition = body[1] != 0;
       state_.transitionValid = true;
+    } else if (commandIs(name, "TrPr") && body[0] == 0) {
+      state_.previewTransition = body[1] != 0;
+    } else if (commandIs(name, "DskS") && body[0] < 2) {
+      auto& key = state_.dsk[body[0]];
+      key.valid = true;
+      key.onAir = body[1] != 0;
+      key.transitioning = body[2] != 0;
+    } else if (commandIs(name, "DskP") && body[0] < 2) {
+      auto& key = state_.dsk[body[0]];
+      key.tieValid = true;
+      key.tied = body[1] != 0;
     } else if (commandIs(name, "_ver")) {
       state_.version = (static_cast<uint32_t>(read16(body)) << 16) | read16(body + 2);
     } else if (commandIs(name, "_pin")) {

@@ -2,6 +2,8 @@
 #include <Arbitration.h>
 #include <ProgramCoordinator.h>
 #include <AtemProtocol.h>
+#include <SerialControl.h>
+#include <cstring>
 #include <new>
 
 using Send = bool (*)(void*, const uint8_t*, size_t);
@@ -15,6 +17,7 @@ struct NativeStatus {
   uint32_t automatic, fresh, connected, programValid, previewValid, ftbValid;
   uint32_t program, preview, ftb, transitioning, version, generation, lastRx;
   uint32_t pending, sent, errors, retries, desired, eligible, remaining, restart;
+  uint32_t dskValid[2], dskOnAir[2], dskMoving[2];
   uint32_t raw[6], locked[6], qualifying[6], inputRemaining[6];
 };
 
@@ -22,12 +25,24 @@ class Core {
  public:
   Core(Send send, Log log) : session(send, nullptr), log_(log) {}
   atem::Session session;
+  datv::SerialControl serial;
   datv::Arbitration arb{datv::ArbitrationConfig{}};
   datv::ProgramCoordinator coordinator;
   datv::ArbitrationConfig config;
   bool fresh = false, restart = false, respectExternal = true;
   uint32_t sent = 0, errors = 0;
 
+  const char* serialByte(uint8_t byte, uint32_t now) {
+    const char* reply = serial.feed(byte, now, session, arb.automatic(),
+        [](void* context, uint32_t time) {
+          static_cast<Core*>(context)->pause(time, "Serial on-air action; automation paused");
+        }, this);
+    if (reply && !strcmp(reply, "OK SENT")) {
+      ++sent;
+      log_(serial.lastLine());
+    } else if (reply && !strcmp(reply, "ERR NOT_SENT")) ++errors;
+    return reply;
+  }
   void reconnect() { coordinator.sessionLost(); session.stop(); restart = true; }
   void pause(uint32_t now, const char* reason) {
     const bool abandon = datv::ProgramCoordinator::mustAbandonOnPause(
@@ -111,6 +126,10 @@ void datv_receive(Core* c, const uint8_t* data, size_t size, uint32_t now) {
 void datv_inputs(Core* c, uint32_t mask, uint32_t fresh, uint32_t now) {
   c->inputs(mask, fresh != 0, now);
 }
+void datv_serial_reset(Core* c) { c->serial.reset(); }
+const char* datv_serial_byte(Core* c, uint8_t byte, uint32_t now) {
+  return c->serialByte(byte, now);
+}
 void datv_tick(Core* c, uint32_t now) { c->tick(now); }
 uint32_t datv_restart_due(Core* c, uint32_t now) {
   return c->restart || c->session.readyToRestart(now);
@@ -145,6 +164,11 @@ void datv_status(Core* c, NativeStatus* o) {
   o->programValid = s.programValid; o->previewValid = s.previewValid; o->ftbValid = s.fadeToBlackValid;
   o->program = s.program; o->preview = s.preview; o->ftb = s.fadeToBlack;
   o->transitioning = s.transitionValid && s.inTransition;
+  for (size_t i = 0; i < 2; ++i) {
+    o->dskValid[i] = s.dsk[i].valid;
+    o->dskOnAir[i] = s.dsk[i].onAir;
+    o->dskMoving[i] = s.dsk[i].transitioning;
+  }
   o->version = s.version; o->generation = s.connectionGeneration; o->lastRx = s.lastRxMs;
   o->pending = c->session.pendingCommands(); o->sent = c->sent;
   o->errors = c->errors + stats.malformedPackets + stats.sendErrors + stats.droppedCommands;

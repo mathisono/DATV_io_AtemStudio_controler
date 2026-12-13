@@ -21,7 +21,9 @@ automation. The 7000's 9-pin and 7100's 15-pin GPI connectors are not interchang
 The configured receiver alarm must represent valid decoded video. Video connects
 directly from each receiver to the ATEM; the selected controller handles alarm inputs and
 Ethernet control only. It sends the ATEM's UDP control protocol on port **9910**.
-It does not use RS-232 or the ATEM's USB port.
+For [optional serial control](docs/serial-control.md), send plain-text commands
+to the controller at **115200 8N1**. The ATEM link stays on Ethernet. Use a
+separate operator adapter on Mint or the dedicated ESP32 serial firmware.
 
 The standalone ESP32 deployment is shown below; the LattePanda replaces it with
 an onboard Arduino input reader plus a Linux host service.
@@ -62,6 +64,13 @@ conflict routes. Priorities, pins, labels and credentials stay the same. Check
 **Setup → Receiver mapping** against the cables while paused. The next settings
 save writes version 2. Setup always uses the actual ATEM input numbers.
 
+## Serial cues
+
+`PGM 2` takes receiver 1 live. `MIX 7 30` dissolves to receiver 6 over 30 frames.
+`DSK1 ON`, `DSK2 OFF` and `DSK1 AUTO` control preconfigured downstream keys.
+`STATUS` reads switcher feedback. On-air commands pause automation.
+See [setup, commands and off-air checks](docs/serial-control.md).
+
 ## Included
 
 - Six independently enabled, named alarm channels mapped to distinct SDI inputs 2–10.
@@ -91,7 +100,7 @@ Inspect the lock indications and ATEM connection, then choose **Resume Auto**.
 | Several receivers qualify | Rotate among qualified sources every 300 seconds |
 | The selected receiver loses lock | After the loss qualification time, choose another qualified receiver |
 | No receiver qualifies | Take the configured fallback, initially Black |
-| A manual Take/Cut/Auto/FTB is requested | Pause automatic selection |
+| A manual Take/Cut/Auto/FTB or serial Program/MIX/CUT/DSK is requested | Pause automatic selection |
 | An unexpected external Program change is observed | Pause by default; configurable |
 | ATEM feedback is unavailable | Stop new control requests until the state is synchronized |
 | Configuration is saved | Pause and restart input qualification |

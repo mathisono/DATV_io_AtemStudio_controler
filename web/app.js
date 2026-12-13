@@ -163,6 +163,13 @@
       $(`${type}-source`).closest('.monitor').classList.toggle('stale', !fresh);
       $(`${type}-feedback`).textContent = fresh ? 'LIVE FEEDBACK' : state.status ? 'FEEDBACK UNAVAILABLE' : 'AWAITING FEEDBACK';
     }
+    for (const id of [1, 2]) {
+      const key = fresh ? status.atem.dsk?.[id - 1] : null;
+      const badge = $(`dsk-${id}`);
+      const label = !key ? '—' : key.inTransition ? 'MOVING' : key.onAir ? 'ON AIR' : 'OFF';
+      badge.textContent = `DSK ${id} · ${label}`;
+      badge.className = `badge ${key?.inTransition ? 'warning' : key?.onAir ? 'on-air' : 'muted'}`;
+    }
     if (!fresh) cards.forEach((card) => {
       card.classList.remove('is-program', 'is-preview');
       card.querySelectorAll('.tally').forEach((tally) => tally.classList.remove('active'));

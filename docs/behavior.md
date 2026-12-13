@@ -97,6 +97,8 @@ inputs. Resume requires synchronized ATEM feedback and starts a fresh selection
 cycle using the currently qualified alarms.
 
 Manual Program, Cut, Auto transition and Fade to black pause automatic selection.
+[Serial](serial-control.md) PGM, CUT, MIX and DSK cues also pause automation.
+Serial STATUS is read-only.
 Preview selection does not. An observed unexpected Program change made by another
 controller also pauses automation by default. This can be disabled in settings
 if this controller is intended to continually enforce its selection. Program

@@ -21,6 +21,8 @@ class AtemClient {
   const AtemStats& stats() const { return session_.stats(); }
   const char* statusText() const { return session_.statusText(); }
   const char* errorText() const { return session_.errorText(); }
+  // The local serial dispatcher shares this transport and its retry window.
+  atem::Session& session() { return session_; }
   size_t pendingCommands() const { return session_.pendingCommands(); }
 
   // true = sent and tracked in this session; it does not mean confirmed on air.

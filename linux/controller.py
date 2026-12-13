@@ -18,6 +18,7 @@ import time
 
 from native import Native
 from serial_inputs import SerialInputs, PINS
+from serial_control import SerialControl
 import settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +28,7 @@ class ControlError(Exception):
         self.status, self.message = status, message
 
 class Controller:
-    def __init__(self, config, config_path, clock=time.monotonic):
+    def __init__(self, config, config_path, clock=time.monotonic, control_serial=None):
         self.clock = clock
         self.started = clock()
         self.lock = threading.RLock()
@@ -37,6 +38,7 @@ class Controller:
         self.sock = None
         self.udp_retry = 0.0
         self.serial = SerialInputs(config["serialDevice"])
+        self.operator = SerialControl(control_serial, self.serial.path, self.log) if control_serial else None
         self.native = Native(self.send, self.log)
         self.native.configure(config, self.now_ms())
         self.last_program = None
@@ -105,6 +107,8 @@ class Controller:
                         self.udp_retry = now + 1.5
                         break
                     self.native.call("receive", packet, len(packet), self.now_ms())
+            if self.operator is not None:
+                self.operator.poll(now, self.native, self.now_ms())
             self.native.call("tick", self.now_ms())
             state = self.native.status()
             program = state.program if state.connected and state.programValid else None
@@ -138,6 +142,8 @@ class Controller:
                      "preview": s.preview if s.connected and s.previewValid else None,
                      "fadeToBlack": bool(s.ftb) if s.connected and s.ftbValid else None,
                      "inTransition": bool(s.connected and s.transitioning),
+                     "dsk": [{"onAir": bool(s.dskOnAir[i]), "inTransition": bool(s.dskMoving[i])}
+                             if s.connected and s.dskValid[i] else None for i in range(2)],
                      "product": self.native.text(2), "version": s.version, "lastRxMs": s.lastRx,
                      "commandsSent": s.sent, "errors": s.errors, "pendingCommands": s.pending, "retransmissions": s.retries},
             "automatic": {"desiredSource": None if s.desired == 65535 else s.desired,
@@ -192,6 +198,8 @@ class Controller:
         with self.lock:
             self.native.call("mode", 0, self.now_ms())
             self.close_udp()
+            if self.operator is not None:
+                self.operator.close()
             self.serial.close()
             self.native.close()
 
@@ -316,6 +324,8 @@ def main():
     parser.add_argument("--config", type=Path, default=Path("config.local.json"))
     parser.add_argument("--bind", default=os.environ.get("DATV_BIND", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("DATV_PORT", "8080")))
+    parser.add_argument("--control-serial", default=os.environ.get("DATV_CONTROL_SERIAL"),
+                        help="Optional dedicated operator tty, 115200 8N1 (not the onboard Arduino)")
     parser.add_argument("--init", action="store_true", help="Create a new configuration; never overwrite one")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -332,7 +342,7 @@ def main():
     # Prevent two processes using the same configuration from competing on air.
     with open(str(args.config) + ".lock", "a") as instance_lock:
         fcntl.flock(instance_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        controller = Controller(config, args.config)
+        controller = Controller(config, args.config, control_serial=args.control_serial)
         server = None
         stopped = threading.Event()
         try:

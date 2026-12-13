@@ -188,11 +188,17 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.equal(requests.at(-1).body.wifiPassword, '');
     assert.equal(status.config.wifiPasswordSet, false);
 
+    assert.equal(get('dsk-1').textContent, 'DSK 1 · —', 'Unknown DSK is not OFF');
+    status.atem.dsk = [{ onAir: true, inTransition: false }, { onAir: false, inTransition: true }];
+    await refresh();
+    assert.equal(get('dsk-1').textContent, 'DSK 1 · ON AIR');
+    assert.equal(get('dsk-2').textContent, 'DSK 2 · MOVING');
     status.atem.connected = false;
     await refresh();
     assert.ok([...document.querySelectorAll('[data-action]')].every((button) => button.disabled), 'ATEM disconnection disables all manual switcher commands');
     assert.equal(document.querySelectorAll('.tally.active').length, 0, 'Stale tally indicators are removed');
     assert.equal(get('settings-fields').disabled, false, 'Local setup remains usable when the ATEM is disconnected');
+    assert.equal(get('dsk-1').textContent, 'DSK 1 · —');
     assert.equal(diagnostic(0, 2), 'HIGH', 'ATEM loss does not invalidate GPIO diagnostics');
     status.atem.connected = true;
     await refresh();
@@ -202,6 +208,7 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.equal(get('settings-fields').disabled, true, 'Controller loss disables configuration writes');
     assert.equal(document.querySelectorAll('.tally.active').length, 0);
     assert.match(get('program-feedback').textContent, /UNAVAILABLE/);
+    assert.equal(get('dsk-2').textContent, 'DSK 2 · —');
     assert.equal(diagnostic(0, 2), 'UNKNOWN', 'Controller loss invalidates old GPIO levels');
     assert.equal(diagnostic(0, 4), 'UNKNOWN');
     assert.equal(document.querySelector('.lock-badge').textContent, 'UNKNOWN');

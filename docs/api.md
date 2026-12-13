@@ -84,6 +84,9 @@ The status object contains:
 - `network`: uplink address/interface/link plus setup AP address and SSID if active.
 - `atem`: configured/connected flags, actual Program and Preview source IDs,
   transition/FTB feedback, product/version, transport status and error counters.
+  `atem.dsk` is a two-entry array in DSK 1, DSK 2 order. Each entry is
+  `{"onAir":true,"inTransition":false}` or `null` if feedback is unavailable.
+  [Serial operation](serial-control.md) uses the same switcher feedback.
   Program/Preview are `null` without synchronized feedback. Product/version can
   remain diagnostic historical data after loss of connectivity.
 - `automatic`: desired source, reason code, qualified count, policy time remaining.

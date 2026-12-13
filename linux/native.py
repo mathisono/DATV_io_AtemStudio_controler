@@ -14,6 +14,7 @@ class Status(C.Structure):
     _fields_ = [(k, U) for k in (
         "automatic fresh connected programValid previewValid ftbValid program preview ftb transitioning "
         "version generation lastRx pending sent errors retries desired eligible remaining restart").split()] + [
+        (k, U * 2) for k in ("dskValid", "dskOnAir", "dskMoving")] + [
         (k, U * 6) for k in ("raw", "locked", "qualifying", "inputRemaining")]
 
 class Native:
@@ -27,6 +28,8 @@ class Native:
             "inputs": ([C.c_void_p, U, U, U], None), "tick": ([C.c_void_p, U], None),
             "restart_due": ([C.c_void_p, U], U), "mode": ([C.c_void_p, U, U], U),
             "action": ([C.c_void_p, U, U, U], U),
+            "serial_reset": ([C.c_void_p], None),
+            "serial_byte": ([C.c_void_p, C.c_uint8, U], C.c_char_p),
             "status": ([C.c_void_p, C.POINTER(Status)], None),
             "text": ([C.c_void_p, U], C.c_char_p),
         }

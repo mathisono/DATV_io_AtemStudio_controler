@@ -10,7 +10,12 @@ can use Wi-Fi or the ESP32's native Ethernet stack.
 The target is the Blackmagic ATEM 1 M/E Production Studio 4K. The command wire
 formats are `CPgI` (Program), `CPvI` (Preview), `DCut`, `DAut`, and `FtbA` (fade to
 black toggle), with M/E index 0. Feedback includes `PrgI`, `PrvI`, `FtbS`, `TrPs`,
-`_ver`, and `_pin`. Other valid command blocks are skipped.
+`_ver`, and `_pin`. [Serial MIX](../../docs/serial-control.md) sends `CPvI`,
+`CTTp`, optional `CTMx` and `DAut` in order under one sequence number.
+`TrPr` and `DskP` report transition preview and DSK ties. `CDsL` sets on-air,
+`DDsA` performs DSK AUTO and `DskS` supplies actual feedback. AUTO requires
+`_ver` because the key ID moves from byte 0 to byte 1 at protocol 2.29.
+Other valid command blocks are skipped.
 
 The application permits Black (0) and external inputs 1–10. Input 1 is the
 Raspberry Pi over HDMI; six receiver contacts map to SDI 2–7 by default.
@@ -84,6 +89,8 @@ Protocol facts and command formats were checked against:
 - [Sofie ATEM Connection transport](https://github.com/Sofie-Automation/sofie-atem-connection/blob/main/src/lib/atemSocketChild.ts)
   (inspected blob `874f4479142a69cb3fdc7508ff71c2e581296497`).
 - [Sofie command definitions](https://github.com/Sofie-Automation/sofie-atem-connection/tree/main/src/commands/MixEffects).
+- [Sofie downstream key commands](https://github.com/Sofie-Automation/sofie-atem-connection/tree/main/src/commands/DownstreamKey)
+  and [M/E transitions](https://github.com/Sofie-Automation/sofie-atem-connection/tree/main/src/commands/MixEffects/Transition).
 - [ATEM protocol encoding](https://atem.julusian.dev/protocol).
 - [OpenSwitcher transport documentation](https://docs.openswitcher.org/udptransport.html).
 
