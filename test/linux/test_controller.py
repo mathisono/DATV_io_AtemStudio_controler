@@ -243,7 +243,7 @@ class HostIntegration(unittest.TestCase):
         peer.bind(("127.0.0.1", 9910))
         peer.settimeout(1)
         c = self.controller
-        c.serial.path = os.ttyname(slave)
+        c.inputs.path = os.ttyname(slave)
         c.config["atemIp"] = "127.0.0.1" # test peer, never accepted by user configuration
         try:
             c.tick()

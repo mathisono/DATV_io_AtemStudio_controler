@@ -55,15 +55,15 @@ class Core {
   void inputs(uint32_t mask, bool valid, uint32_t now) {
     if (!valid) {
       if (fresh) {
-        pause(now, "Arduino status unknown; automation paused");
+        pause(now, "Receiver inputs unknown; automation paused");
         arb.configure(config, now); // discard qualified locks across outages
         coordinator.reset();
-        log_("Arduino unavailable; waiting for a fresh input snapshot");
+        log_("Receiver interface unavailable; waiting for a fresh input snapshot");
       }
       fresh = false;
       return;
     }
-    if (!fresh) log_("Arduino input snapshots available; check inputs before resuming Auto");
+    if (!fresh) log_("Receiver snapshots available; check inputs before resuming Auto");
     fresh = true;
     std::array<bool, datv::kInputCount> raw{};
     for (size_t i = 0; i < raw.size(); ++i) raw[i] = mask & (1u << i);

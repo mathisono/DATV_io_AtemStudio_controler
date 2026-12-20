@@ -3,7 +3,7 @@
 Two maintained deployment targets watch six DVB-S2 receiver lock/alarm inputs and
 switch Program on **M/E 1 of the Blackmagic ATEM 1 M/E Production Studio 4K**:
 
-- **LattePanda 3 Delta / Linux Mint**, using the onboard Arduino over internal USB.
+- **LattePanda 3 Delta / Linux Mint**, using Arduino USB or FT232H contacts.
   Start with the [LattePanda deployment guide](docs/lattepanda.md). For initial
   setup, [run alongside ATEM Software Control](docs/lattepanda.md#debug-with-atem-software-control)
   with `--monitor-only` to watch GPIO and switcher feedback without taking control.
@@ -24,10 +24,10 @@ The configured receiver alarm must represent valid decoded video. Video connects
 directly from each receiver to the ATEM. Control uses Ethernet (UDP **9910**) by
 default. On Linux Mint, [direct RS-422 control](docs/serial-control.md) connects
 a separate USB RS-422 adapter to the switcher's **REMOTE** port in GVG mode.
-The onboard Arduino stays on the six receiver contacts.
+With the default input driver, the onboard Arduino reads all six contacts.
 
 The standalone ESP32 deployment is shown below; the LattePanda replaces it with
-an onboard Arduino input reader plus a Linux host service.
+a USB input reader plus a Linux host service.
 
 ```mermaid
 flowchart TD
@@ -122,15 +122,18 @@ continuous-overlap timer, not a rolling history of receiver events. See the
 
 ## Hardware targets
 
-See the [receiver I/O and PTT plan](docs/receiver-io-plan.md) for Trevor’s proposed
-FT232H interface, the onboard Arduino interlock and the standalone ESP32 option.
-The FT232H and transmitter control are not implemented yet.
+On the **LattePanda 3 Delta running Linux Mint**, choose one receiver interface:
 
-The primary host target is now **LattePanda 3 Delta running Linux Mint**. The
-onboard Arduino reads six conditioned inputs on D4–D9 through internal USB CDC.
-The Linux host serves the dashboard and controls ATEM over Ethernet or RS-422. Arduino
-status loss pauses automation and displays inputs as unknown; restoration requires
-explicit rearming. [Build and install the Mint service](docs/lattepanda.md).
+- **Arduino USB (default):** the original sketch reads D4–D9. No FT232H required.
+- **[FT232H USB](docs/ft232h.md):** four contacts on C1–C4, or six after verifying
+  C5/C6. Optional PTT bench testing uses C0 and a separate onboard Arduino
+  watchdog sketch driving an independent series permit. Both are required for
+  this PTT implementation. No receiver alarm can key the transmitter.
+
+Mint serves the dashboard and controls ATEM over Ethernet or RS-422. Receiver
+interface loss pauses Auto and marks inputs unknown until fresh feedback;
+explicitly rearm after recovery. [Mint installation](docs/lattepanda.md) ·
+[Board changes and custom ESP32-S3 proposal](docs/receiver-io-plan.md)
 
 ### Standalone ESP32 option
 
@@ -205,6 +208,7 @@ python scripts/test_native.py
 python3 linux/build.py
 python3 -m unittest discover -s test/linux -v
 python3 -m platformio run -d firmware/lattepanda-inputs
+python3 -m platformio run -d firmware/lattepanda-watchdog
 npm ci --ignore-scripts
 npm test
 pio run -e esp32-poe-iso -e esp32dev_wifi
@@ -212,7 +216,7 @@ pio run -e esp32-poe-iso -e esp32dev_wifi
 
 Native tests require a C++17 compiler and Python 3. Dashboard tests use Node.js
 and development-only jsdom; neither is needed on the ESP32. GitHub Actions runs
-these checks, both ESP32 firmware builds and the onboard Arduino compile check. See [test scope](docs/validation.md).
+these checks, both ESP32 firmware builds and both Arduino compile checks. See [test scope](docs/validation.md).
 
 ## Documentation and code
 
@@ -220,6 +224,7 @@ these checks, both ESP32 firmware builds and the onboard Arduino compile check. 
 | --- | --- |
 | LattePanda / Mint deployment and internal USB firmware | [docs/lattepanda.md](docs/lattepanda.md) |
 | Linux service and shared-core bridge | [linux](linux) |
+| FT232H and PTT bench procedure | [docs/ft232h.md](docs/ft232h.md) · [Arduino watchdog](firmware/lattepanda-watchdog) |
 | Onboard Arduino input firmware | [firmware/lattepanda-inputs](firmware/lattepanda-inputs) |
 | Field wiring and board selection | [docs/hardware.md](docs/hardware.md) |
 | ProView 7100 contacts, video/RF compatibility and proposed network monitoring | [docs/receivers/harmonic-proview-7100.md](docs/receivers/harmonic-proview-7100.md) |

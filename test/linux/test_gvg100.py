@@ -127,8 +127,8 @@ class RemoteTests(unittest.TestCase):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
-        self.c.serial.path = os.ttyname(slave)
-        self.c.serial.retry_at = 0
+        self.c.inputs.path = os.ttyname(slave)
+        self.c.inputs.retry_at = 0
         self.now = .02
         self.c.tick()
         token = os.read(master, 128).split()[1]

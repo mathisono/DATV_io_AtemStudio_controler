@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
+    "ptt-permit": ["-Ifirmware/lattepanda-watchdog/src", "test/native/permit_test.cpp"],
     "arbitration": [
         "-Ilib/Arbitration",
         "lib/Arbitration/Arbitration.cpp",

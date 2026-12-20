@@ -1,6 +1,6 @@
 # Local HTTP API
 
-The Linux target serves these control/status endpoints and dashboard on port 8080 by default. It adds `arduino` freshness and `capabilities` flags. Both targets expose per-input `known` and `asserted`; Linux unknown levels/assertion/qualification are null. Linux networking stays in the OS; `/api/reboot` is not exposed. Serial identity is configured locally. See [LattePanda details](lattepanda.md).
+The Linux target serves these control/status endpoints and dashboard on port 8080 by default. It adds `arduino` or `ft232h` freshness and `capabilities` flags. Both targets expose per-input `known` and `asserted`; Linux unknown levels/assertion/qualification are null. Linux networking stays in the OS; `/api/reboot` is not exposed. Serial identity is configured locally. See [LattePanda details](lattepanda.md).
 
 The ESP32 serves HTTP on port 80. Every route uses HTTP Basic authentication:
 username `admin`, device password printed over USB serial and saved in NVS. HTTPS
@@ -16,6 +16,7 @@ tokens are not URL parameters.
 | `GET /` | — | Embedded dashboard |
 | `GET /api/status` | — | Current network, alarm, controller and ATEM feedback state, plus configuration and CSRF token |
 | `POST /api/mode` | `{"mode":"auto"}` or `{"mode":"manual"}` | Resume/pause automatic routing |
+| `POST /api/ptt` | See below | Mint with FT232H and Arduino watchdog only |
 | `POST /api/action` | See actions below | Send a manual switcher command |
 | `POST /api/config` | Full configuration object, plus optional new passwords | Validate and save configuration; pause Auto |
 | `POST /api/reboot` | `{}` | Reply, then restart after approximately 500 ms |
@@ -32,6 +33,24 @@ reports `capabilities.monitorOnly: true` with `mode: "manual"`. Authenticated
 `POST /api/action` and `POST /api/mode` return HTTP 409 even with a valid token.
 `POST /api/config` can change local settings but cannot exit monitor mode.
 Restart the host process without that option to permit switching.
+
+## PTT bench test
+
+Only [the opt-in watchdog mode](ft232h.md) accepts `POST /api/ptt`. It uses
+the same authentication and CSRF checks. Requests:
+
+- `{"action":"arm"}` requires Auto paused, synchronized idle Program feedback,
+  fresh FT232H contacts and a responsive independent Arduino. The response
+  contains a single-use `ticket`. The arm expires after 5 seconds.
+- After `ptt.state` shows `armed` and `ptt.ready` is true, send
+  `{"action":"key","ticket":"<ticket>"}` once. The 3-second host request
+  cannot be extended. Stale tickets and conflicting states return HTTP 409.
+- `{"action":"stop"}` releases without a ticket, even on feedback loss.
+
+The status `ptt` object has `state` (last acknowledged `off`, `armed`, `keyed`,
+or `unknown`), `ready`, `requested` (C0 command) and `error`. This is not RF
+tally. Absent or null means unavailable. No token is returned in status.
+Monitor only inhibits PTT even when the opt-in flag is present.
 
 ## Manual actions
 
@@ -121,7 +140,7 @@ not a packet age; use wrapping unsigned subtraction when calculating its age.
 | Input field | Meaning |
 | --- | --- |
 | `known` | Fresh controller input reading. Always true for direct ESP32 sampling; not a receiver-power or cable-presence test. Linux sets false after USB snapshot loss. |
-| `rawHigh` | Electrical HIGH/LOW before application polarity. On Arduino it is after the sketch's 20 ms glitch filter. Null when unknown. |
+| `rawHigh` | Electrical HIGH/LOW before application polarity. Both USB input paths apply a 20 ms glitch filter. Null when unknown. |
 | `activeHigh` | Applied configuration: true selects HIGH as asserted, false selects LOW. Does not change hardware bias. |
 | `asserted` | `rawHigh == activeHigh`, independent of enable and qualification timers. Null when unknown. |
 | `locked` | Retained API name for qualified GPI after enable/acquire/release policy. It does not establish actual receiver/video lock. Null when unknown. |

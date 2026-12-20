@@ -1,15 +1,16 @@
 # W6CX receiver I/O and PTT plan
 
-**Proposed board revision, not a wiring release.** The current Mint driver reads
-the onboard Arduino. The ESP32 builds read their own GPIO. Neither firmware
-keys the transmitter. The FT232H driver and PTT interlock are future work.
+**Bench software available; board revision still needs verification.** Mint
+can use the original Arduino input sketch or [FT232H with optional Arduino PTT
+watchdog](ft232h.md). The ESP32 builds read their own GPIO. No build automatically
+keys a transmitter.
 
 ## Receiver inputs
 
 Use one input path at a time. Keep the Pi on HDMI 1. Each receiver needs
 a separate contact for the decoded service on its SDI input.
 
-| Receiver | ATEM SDI | Mint + Arduino today | Olimex ESP32 GPIO today | Proposed FT232H |
+| Receiver | ATEM SDI | Mint + Arduino | Olimex ESP32 GPIO | FT232H option |
 | --- | --- | --- | --- | --- |
 | 1 | 2 | D4 | 4 | C1 |
 | 2 | 3 | D5 | 13 | C2 |
@@ -50,19 +51,24 @@ a separate contact for the decoded service on its SDI input.
    polarity and current. Resolve the 5 A PCB vs 10 A drawing against K1, J6
    and the copper before marking a rating.
 
-## Bench order
+## Custom ESP32 board recommendation
 
-1. **Inputs first.** Leave EXT PTT disconnected. Test the Arduino path in [monitor only](lattepanda.md#debug-with-atem-software-control)
-   with Blackmagic controlling the switcher. Repeat after adding the FT232H
-   driver. It must identify each physical pin, preserve per-input polarity and
-   filtering, and report stale USB data as unknown.
-   Verify every contact against its SDI picture. Unplug USB:
-   routing must pause without a fallback take and require explicit rearming.
-2. **PTT separately.** Treat C0 as a request only. Add a normally open hardware
-   permit in series with K1, supervised by separate onboard Arduino firmware.
-   Require a fresh host heartbeat, an explicit transmit request and a local
-   maximum key time. No permit on boot, reset, monitor only or loss of host.
-   A stuck C0 must not hold PTT on. Test with a meter or dummy load, including
-   a frozen process and both USB connections removed individually. Require
-   a fresh arm after a fault. Leave PTT disabled on the ESP32 until it has
-   an equivalent independent cutoff.
+**For a new PCB use an ESP32-S3 module with native USB CDC and a W5500 SPI
+Ethernet controller. Omit the FT232H.** The existing Olimex and Wi-Fi builds
+are for classic ESP32 boards. They are not S3 firmware images.
+[Espressif USB CDC](https://docs.espressif.com/projects/esp-idf/en/v5.0/esp32s3/api-reference/peripherals/usb_device.html)
+· [W5500 support](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32s3/api-reference/kconfig-reference.html#config-eth-spi-ethernet-w5500)
+
+- Fit six protected 3.3 V contact inputs plus two spares, buffered indicators
+  and USB-C data to the native USB peripheral. Reserve Ethernet SPI, IRQ and
+  reset pins. Verify boot states and avoid backfeeding USB from station power.
+- Use a physical mode selector sampled at boot. **Standalone:** ESP32 owns
+  ATEM control over wired Ethernet, serves the dashboard and reads contacts.
+  **USB:** Mint owns ATEM control; ESP32 only answers [Q1/S1 snapshot requests](lattepanda.md#arduino-snapshot-protocol-and-failure-behavior).
+  Never take over automatically on USB disconnect.
+- Keep an independent, normally off hardware cutoff. A stalled ESP32 must not
+  maintain both request and permit. PTT stays disabled on the current ESP32
+  builds. A new pin profile, Ethernet driver, USB mode and commissioning are
+  required before deploying the custom board.
+
+For Trevor's existing board follow the [contact and permit tests](ft232h.md).

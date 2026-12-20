@@ -12,6 +12,27 @@ PINS = (4, 5, 6, 7, 8, 9)
 TIMEOUT = 1.0
 REPLY_TIMEOUT = 0.25
 
+def open_cdc(path):
+    fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        tty.setraw(fd, termios.TCSANOW)
+        attrs = termios.tcgetattr(fd)
+        attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+        attrs[4] = attrs[5] = termios.B115200
+        termios.tcsetattr(fd, termios.TCSANOW, attrs)
+        termios.tcflush(fd, termios.TCIOFLUSH)
+        try:
+            fcntl.ioctl(fd, termios.TIOCMBIS, array.array("i", [termios.TIOCM_DTR]))
+        except OSError as exc:
+            if exc.errno != errno.ENOTTY: # pseudo-terminal used in tests
+                raise
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
 class SerialInputs:
     def __init__(self, path):
         self.path = path
@@ -39,23 +60,7 @@ class SerialInputs:
         self.discarding = False
 
     def _open(self, now):
-        fd = os.open(self.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            tty.setraw(fd, termios.TCSANOW)
-            attrs = termios.tcgetattr(fd)
-            attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
-            attrs[4] = attrs[5] = termios.B115200
-            termios.tcsetattr(fd, termios.TCSANOW, attrs)
-            termios.tcflush(fd, termios.TCIOFLUSH)
-            try:
-                fcntl.ioctl(fd, termios.TIOCMBIS, array.array("i", [termios.TIOCM_DTR]))
-            except OSError as exc:
-                if exc.errno != errno.ENOTTY: # pseudo-terminal used in tests
-                    raise
-        except BaseException:
-            os.close(fd)
-            raise
+        fd = open_cdc(self.path)
         self.fd, self.opened_at, self.next_poll = fd, now, now
         self.error = "Waiting for a current Arduino snapshot"
 

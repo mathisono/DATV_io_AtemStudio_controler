@@ -4,16 +4,17 @@ This is a second deployment target. The original ESP32 sources, board profiles,
 PlatformIO environments and switching behavior remain supported. Both hosts use
 the **same** C++ arbitration, Program coordinator and ATEM session engine in `lib/`.
 Linux wraps that code in a small shared library and uses Python's standard library
-for USB serial, UDP sockets, configuration and HTTP. There are no Python runtime
-packages to install. Linux Mint with Python 3.10+ and a C++17 compiler is the
+for USB serial, UDP sockets, configuration and HTTP. Only the optional FT232H
+driver needs additional packages. Linux Mint with Python 3.10+ and a C++17 compiler is the
 deployment target; the automated Linux checks do not certify a particular Mint
 kernel, USB installation or physical switcher firmware.
 
 ## What runs where
 
-The table describes the current driver. The [receiver I/O and PTT plan](receiver-io-plan.md)
-proposes moving contact sensing to an FT232H and using separate Arduino firmware
-for a PTT interlock. The existing Arduino sketch is input-only.
+The table describes the **default input path**. For Trevor's board use the
+[FT232H and optional PTT commissioning guide](ft232h.md) instead of the input
+sketch below. The two Arduino sketches are alternatives, not simultaneous
+applications. Keep the ESP32 controller disarmed while testing either Mint path.
 
 | Component | Responsibility |
 | --- | --- |
@@ -23,7 +24,7 @@ for a PTT interlock. The existing Arduino sketch is input-only.
 | Existing ESP32 targets | Standalone alternative; do not run two armed controllers against one ATEM |
 
 The Arduino does **not** control ATEM by itself. Automatic switching requires the
-Linux process and its Ethernet connection. It does not carry or convert video.
+Linux process and a working ATEM connection. It does not carry or convert video.
 SNMP/XML polling, traps and live modulation reporting are still pending the
 ProView firmware/MIB collection described in [the receiver checklist](receivers/proview-next-steps.md).
 
@@ -220,6 +221,9 @@ The systemd unit does not configure BIOS auto-power-on or a hardware watchdog;
 those remain machine commissioning tasks.
 
 ## Arduino snapshot protocol and failure behavior
+
+This section covers the default Arduino input sketch only. The FT232H reads
+GPIO directly and the [PTT watchdog](ft232h.md) uses its own protocol.
 
 - USB CDC is opened at 115200, with DTR asserted. No 1200-baud reset is issued.
 - The host sends `Q1 <eight-lowercase-hex-digit-token>\n`, normally every 50 ms.
