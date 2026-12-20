@@ -122,6 +122,10 @@ continuous-overlap timer, not a rolling history of receiver events. See the
 
 ## Hardware targets
 
+See the [receiver I/O and PTT plan](docs/receiver-io-plan.md) for Trevor’s proposed
+FT232H interface, the onboard Arduino interlock and the standalone ESP32 option.
+The FT232H and transmitter control are not implemented yet.
+
 The primary host target is now **LattePanda 3 Delta running Linux Mint**. The
 onboard Arduino reads six conditioned inputs on D4–D9 through internal USB CDC.
 The Linux host serves the dashboard and controls ATEM over Ethernet or RS-422. Arduino

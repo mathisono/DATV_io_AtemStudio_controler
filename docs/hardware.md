@@ -4,6 +4,9 @@ The **LattePanda 3 Delta** input pinout and internal USB arrangement are in [the
 
 ## Recommended build
 
+For Trevor’s proposed USB board, see the [receiver I/O and PTT plan](receiver-io-plan.md).
+The standalone ESP32 uses its own conditioned inputs, separate from the FT232H.
+
 Use an **Olimex ESP32-POE-ISO with an ESP32-WROOM module**, six electrically conditioned lock inputs, and wired Ethernet to the same control network as the ATEM. The firmware environment is `esp32-poe-iso`. The standard 4 MB board is sufficient for this build; a WROVER variant has different Ethernet-clock/PSRAM pin requirements and is not the configured target.
 
 The board provides 100 Mb Ethernet, IEEE 802.3af PoE, and a USB programming interface. Its isolated PoE supply is useful when attaching a computer for commissioning. **“ISO” describes isolation of the PoE power circuit; it does not isolate the GPIO inputs from the receivers.** Those require their own input interface. [Olimex product and variants](https://www.olimex.com/Products/IoT/ESP32/ESP32-POE-ISO/open-source-hardware), [manufacturer manual, GPIO/power sections](https://www.olimex.com/Products/IoT/ESP32/ESP32-POE-ISO/resources/ESP32-POE-user-manual.pdf).

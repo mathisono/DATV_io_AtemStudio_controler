@@ -11,6 +11,10 @@ kernel, USB installation or physical switcher firmware.
 
 ## What runs where
 
+The table describes the current driver. The [receiver I/O and PTT plan](receiver-io-plan.md)
+proposes moving contact sensing to an FT232H and using separate Arduino firmware
+for a PTT interlock. The existing Arduino sketch is input-only.
+
 | Component | Responsibility |
 | --- | --- |
 | Onboard ATmega32U4 / LattePanda Leonardo | Six inputs, 20 ms glitch filter, full input snapshots over internal USB CDC |
