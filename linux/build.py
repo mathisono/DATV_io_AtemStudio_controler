@@ -14,7 +14,7 @@ def build():
         "-Wall", "-Wextra", "-Werror", "-pedantic", "-shared", "-fPIC",
         "-Ilib/Arbitration", "-Ilib/ProgramCoordinator", "-Ilib/AtemClient/include",
         "linux/native.cpp", "lib/Arbitration/Arbitration.cpp",
-        "lib/ProgramCoordinator/ProgramCoordinator.cpp", "lib/AtemClient/src/AtemProtocol.cpp",
+        "lib/ProgramCoordinator/ProgramCoordinator.cpp", "lib/AtemClient/src/AtemProtocol.cpp", "lib/AtemClient/src/Production.cpp",
         "-o", str(output)], cwd=ROOT, check=True)
     return output
 

@@ -96,7 +96,7 @@ paused on every boot, and saving configuration pauses it and requalifies all
 inputs. Resume requires synchronized ATEM feedback and starts a fresh selection
 cycle using the currently qualified alarms.
 
-Manual Program, Cut, Auto transition, Mix, DSK and Fade to black pause automatic selection.
+Manual Program, Cut, Auto transition, Mix, DSK, Fade to black and accepted [Production edits](production.md) pause automatic selection.
 In [direct RS-422 mode](serial-control.md), missing serial feedback or an
 unconfirmed automatic Program command pauses automation. There is no automatic
 retry over Ethernet. The UDP retry behavior below applies to network control.

@@ -113,6 +113,8 @@ class RemoteTests(unittest.TestCase):
                              ("dsk2_auto", 0), ("cut", 0), ("ftb", 0)):
             with self.assertRaises(ValueError):
                 self.action(name, source)
+        with self.assertRaisesRegex(ControlError, "Ethernet"):
+            self.c.mutate("/api/action", {"action": "production", "control": "aux", "target": 1, "value": 2})
         self.lamps.add(0x1E)
         with self.assertRaises(ControlError):
             self.action("mix", 7)

@@ -185,6 +185,139 @@ void testOperatorMixAndKeys() {
   assert(!session.state().dsk[0].valid && !session.state().dsk[1].tieValid);
 }
 
+void testProductionDatagram() {
+  using atem::Result;
+  Wire wire;
+  atem::Session session(&Wire::send, &wire);
+  initialize(session);
+  assert(session.adjust("uskX", 4, -500, 3) == Result::Unavailable);
+  Bytes dve(60);
+  dve[1] = 3;  // M/E 1, key 4
+  receive(session, packet(atem::AckRequest, 0x8001, 2, block("KeDV", dve)), 4);
+  assert(session.adjust("uskX", 1, -500, 5) == Result::Unavailable);
+  assert(session.adjust("uskX", 4, -500, 6) == Result::Accepted);
+  Bytes body(64);
+  body[3] = 4;
+  body[5] = 3;
+  body[16] = body[17] = 0xff;
+  body[18] = 0xfe;
+  body[19] = 0x0c;
+  auto expected = packet(atem::AckRequest, 0x8001, 1, block("CKDV", body));
+  assert(wire.sent.back() == expected);
+  assert(session.adjust("uskY", 4, 1000, 7) == Result::Unavailable);
+  session.tick(86);
+  expected[0] |= atem::IsRetransmit << 3;
+  assert(wire.sent.back() == expected);
+  receive(session, packet(atem::AckReply, 0x8001, 0, {}, 1), 87);
+  session.tick(5000);
+  initialize(session, 5010);
+  assert(session.adjust("uskX", 4, 100, 5015) == Result::Unavailable);
+}
+
+void testProductionBindings() {
+  using atem::Result;
+  atem::Production state;
+  atem::Command out{};
+  uint32_t version = 0x00020010;
+  auto feedback = [&](const char* id, const Bytes& bytes) {
+    state.receive(reinterpret_cast<const uint8_t*>(id), bytes.data(), bytes.size(), version);
+  };
+  auto set = [&](const char* name, int target, int value) {
+    return state.encode(name, target, value, version, out);
+  };
+  auto check = [&](const char* id, const Bytes& bytes) {
+    assert(!memcmp(out.name, id, 4) && out.size == bytes.size());
+    assert(!memcmp(out.data, bytes.data(), bytes.size()));
+  };
+  feedback("MvPr", {0,1,1,0});
+  assert(set("swap", 1, 1) == Result::Accepted);
+  check("CMvP", {4,0,0,0,1,0,0,0});
+  version = 0x0002001c;
+  feedback("MvPr", {0,12,0,0});
+  assert(set("layout", 1, 2) == Result::Accepted);
+  check("CMvP", {1,0,10,0});
+  feedback("MvIn", {0,9,0,1,0,0,0,0});
+  assert(set("window", 8, 10011) == Result::Accepted);
+  check("CMvI", {0,9,0x27,0x1b});
+  assert(set("window", 9, 2) == Result::Invalid);
+  assert(set("window", 8, 11) == Result::Invalid);
+
+  feedback("TrSS", {0,0,1,0,1,0,0,0});
+  assert(set("layers", 1, 0) == Result::Invalid);
+  assert(set("style", 1, 2) == Result::Accepted);
+  check("CTTp", {1,0,2,0});
+  feedback("TWpP", Bytes(4));
+  assert(set("wipeRate", 1, 24) == Result::Unavailable);
+  feedback("TWpP", Bytes(20));
+  assert(set("wipeReverse", 1, 1) == Result::Accepted);
+  Bytes wipe(20);
+  wipe[0] = wipe[18] = 1;
+  check("CTWp", wipe);
+  Bytes effect(20);
+  effect[15] = 1;  // Reverse, not the adjacent Invert Key flag
+  feedback("TDvP", effect);
+  int32_t reverse = -1;
+  state.visit([](void* ctx, const char* name, const int32_t* values, size_t) {
+    if (!strcmp(name, "dveReverse")) *static_cast<int32_t*>(ctx) = values[0];
+  }, &reverse);
+  assert(reverse == 1);
+
+  Bytes dsk(20);
+  dsk[0] = 1;
+  feedback("DskP", dsk);
+  assert(set("dskLeft", 2, -16001) == Result::Invalid);
+  assert(set("dskLeft", 2, -1000) == Result::Accepted);
+  check("CDsM", {8,1,0,0,0,0,0,0,0xfc,0x18,0,0});
+  Bytes audio(16);
+  audio[0] = 3;
+  audio[1] = 233;
+  feedback("AMIP", audio);
+  assert(set("audioMix", 11, 2) == Result::Invalid);
+  assert(set("audioGain", 11, 32768) == Result::Accepted);
+  check("CAMI", {2,0,3,233,0,0,128,0,0,0,0,0});
+}
+
+void testPlayerAndMacroInterlocks() {
+  using atem::Result;
+  atem::Production state;
+  atem::Command out{};
+  auto feedback = [&](const char* id, const Bytes& bytes) {
+    state.receive(reinterpret_cast<const uint8_t*>(id), bytes.data(), bytes.size(), 0);
+  };
+  auto set = [&](const char* name, int value) { return state.encode(name, 1, value, 0, out); };
+  feedback("_mpl", {20,2,0,0});
+  feedback("MPCE", {0,1,0,0});
+  feedback("RCPS", Bytes(8));
+  assert(set("playing", 1) == Result::Unavailable);
+  assert(set("media", 21) == Result::Unavailable);
+  assert(set("media", 102) == Result::Accepted);
+  assert(!memcmp(out.name, "MPSS", 4) && out.size == 8 && out.data[0] == 5 &&
+         out.data[2] == 2 && out.data[4] == 1);
+  assert(set("playing", 1) == Result::Unavailable); // wait for real clip selection
+  feedback("MPCE", {0,2,1,0});
+  assert(set("playing", 1) == Result::Accepted);
+  feedback("_MAC", {4,0,0,0});
+  feedback("MRPr", {0,0,0,0});
+  feedback("MRcS", {0,0,0,0});
+  feedback("MPrp", Bytes(8));
+  feedback("MPrp", {0,1,1,0,0,0,0,0});
+  feedback("MPrp", {0,2,1,1,0,0,0,0});
+  assert(set("macro", 1) == Result::Unavailable);
+  assert(set("macro", 3) == Result::Unavailable);
+  assert(set("macroRecord", 2) == Result::Unavailable);
+  assert(set("macroRecord", 4) == Result::Unavailable);
+  assert(set("macroRecord", 1) == Result::Accepted);
+  assert(!memcmp(out.name, "MSRc", 4) && out.size == 12 && !memcmp(out.data + 6, "W6CX", 4));
+  assert(set("macro", 2) == Result::Accepted);
+  assert(!memcmp(out.name, "MAct", 4) && out.data[1] == 1 && out.data[2] == 0);
+  feedback("MRPr", {1,0,0,1});
+  assert(set("macroRecord", 1) == Result::Unavailable);
+  assert(set("macro", -1) == Result::Unavailable);
+  feedback("MRPr", {3,0,0,1});
+  assert(set("macro", -1) == Result::Accepted);
+  assert(out.data[0] == 255 && out.data[1] == 255 && out.data[2] == 4);
+}
+
 void testLossRetryAndNoStaleReplay() {
   Wire wire;
   atem::Session session(&Wire::send, &wire);
@@ -367,6 +500,9 @@ int main() {
   testHandshakeAndStateGate();
   testCommandWireFormatAndFeedback();
   testOperatorMixAndKeys();
+  testProductionDatagram();
+  testProductionBindings();
+  testPlayerAndMacroInterlocks();
   testLossRetryAndNoStaleReplay();
   testReorderDuplicatesAndGap();
   testSequenceWrapBothDirections();
@@ -374,5 +510,5 @@ int main() {
   testRetransmitRequestsAndQueueBound();
   testMalformedPacketsAndAtomicParsing();
   testTimeoutAndSendFailure();
-  puts("ATEM protocol: 10 scenario groups passed (including 32,769 command/ACK cycles).");
+  puts("ATEM protocol: 13 scenario groups passed (including 32,769 command/ACK cycles).");
 }

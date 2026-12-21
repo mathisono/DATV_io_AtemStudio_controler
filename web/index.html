@@ -7,6 +7,7 @@
   <meta name="color-scheme" content="dark">
   <title>DATV · ATEM control</title>
   <link rel="stylesheet" href="/app.css">
+  <script src="/production.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -16,7 +17,7 @@
     <div class="header-status"><span class="status-light" id="controller-light"></span><span id="controller-status">Connecting…</span><span class="header-ip" id="controller-ip">—</span></div>
   </header>
   <main id="main" class="shell">
-    <div class="page-heading"><div><p class="eyebrow">LOCAL SWITCHER CONTROL</p><h1>Receiver routing</h1></div><nav class="tabs" aria-label="Dashboard views"><button type="button" class="tab active" data-tab="control" aria-current="page">Control</button><button type="button" class="tab" data-tab="setup">Setup</button></nav></div>
+    <div class="page-heading"><div><p class="eyebrow">LOCAL SWITCHER CONTROL</p><h1>Receiver routing</h1></div><nav class="tabs" aria-label="Dashboard views"><button type="button" class="tab active" data-tab="control" aria-current="page">Control</button><button type="button" class="tab" data-tab="production">Production</button><button type="button" class="tab" data-tab="setup">Setup</button></nav></div>
     <div id="connection-alert" class="notice warning" role="status" hidden><span id="connection-alert-text"></span><button type="button" class="button" id="reload-dashboard" hidden>Reload &amp; sign in</button></div>
     <div id="notification" class="notice" role="status" aria-live="polite" hidden><span id="notification-text"></span><button type="button" class="dismiss" id="dismiss-notification" aria-label="Dismiss notification">×</button></div>
 
@@ -73,6 +74,17 @@
         <p class="feedback-note" id="transition-state">Program and Preview above reflect ATEM feedback, not queued commands.</p></section>
 
       <section class="panel event-panel" aria-labelledby="events-heading"><div class="section-title"><h2 id="events-heading">Recent activity</h2><span class="quiet">Controller uptime</span></div><ol class="events" id="events"><li class="empty-state">No events received yet.</li></ol></section>
+    </section>
+
+    <section id="view-production" aria-label="Production controls" hidden>
+      <div class="studio-strip">
+        <strong id="studio-pgm"></strong><strong id="studio-pvw"></strong>
+        <span id="studio-mode" class="badge"></span>
+        <span id="studio-note"></span>
+      </div>
+      <nav id="studio-nav" aria-label="Production tools"></nav>
+      <div id="studio-body"></div>
+      <p class="studio-help">Live values come from the switcher. Each Apply sends one change and pauses receiver automation. A dash means there is no current reading.</p>
     </section>
 
     <section id="view-setup" aria-label="Controller setup" hidden>

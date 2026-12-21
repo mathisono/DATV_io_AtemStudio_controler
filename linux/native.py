@@ -3,6 +3,7 @@ import ctypes as C
 from pathlib import Path
 
 U = C.c_uint32
+VISIT = C.CFUNCTYPE(None, C.c_void_p, C.c_char_p, C.POINTER(C.c_int32), C.c_size_t)
 SEND = C.CFUNCTYPE(C.c_bool, C.c_void_p, C.POINTER(C.c_uint8), C.c_size_t)
 REMOTE_TAKE = C.CFUNCTYPE(C.c_bool, U)
 LOG = C.CFUNCTYPE(None, C.c_char_p)
@@ -29,6 +30,8 @@ class Native:
             "inputs": ([C.c_void_p, U, U, U], None), "tick": ([C.c_void_p, U], None),
             "restart_due": ([C.c_void_p, U], U), "mode": ([C.c_void_p, U, U], U),
             "action": ([C.c_void_p, U, U, U], U),
+            "adjust": ([C.c_void_p, C.c_char_p, U, C.c_int32, U], U),
+            "production": ([C.c_void_p, VISIT], None),
             "remote": ([C.c_void_p, REMOTE_TAKE, U, U, U, U, U], None),
             "status": ([C.c_void_p, C.POINTER(Status)], None),
             "text": ([C.c_void_p, U], C.c_char_p),
@@ -53,6 +56,16 @@ class Native:
         for key in ("enabled", "activeHigh", "source", "priority"):
             setattr(config, key, (U * 6)(*(v[key] for v in value["inputs"])))
         self.call("configure", C.byref(config), now)
+
+    def production(self):
+        fields = {}
+
+        @VISIT
+        def collect(_, name, values, size):
+            fields[name.decode("ascii")] = [None if v == -(2**31) else v for v in values[:size]]
+
+        self.call("production", collect)
+        return fields
 
     def status(self):
         status = Status()

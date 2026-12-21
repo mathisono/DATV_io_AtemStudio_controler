@@ -252,7 +252,7 @@ void jsonOk(const char* message) {
 
 void sendStatus() {
   if (!authenticate()) return;
-  DynamicJsonDocument doc(16384);
+  DynamicJsonDocument doc(24576);
   doc["csrfToken"] = csrfToken;
   doc["uptimeMs"] = static_cast<uint64_t>(esp_timer_get_time() / 1000);
   doc["mode"] = controller.automatic() ? "auto" : "manual";
@@ -285,6 +285,16 @@ void sendStatus() {
     auto status = keys.createNestedObject();
     status["onAir"] = key.onAir;
     status["inTransition"] = key.transitioning;
+  }
+  if (atemClient.connected()) {
+    auto production = switcher.createNestedObject("production");
+    atemClient.production().visit([](void* ctx, const char* name, const int32_t* values, size_t count) {
+      auto field = static_cast<JsonObject*>(ctx)->createNestedArray(name);
+      for (size_t i = 0; i < count; ++i) {
+        if (values[i] == atem::Production::unknown) field.add(nullptr);
+        else field.add(values[i]);
+      }
+    }, &production);
   }
   switcher["product"] = state.product;
   switcher["version"] = state.version;
@@ -355,6 +365,28 @@ void manualAction() {
   DynamicJsonDocument doc(512);
   if (!writeRequest(doc)) return;
   String action = doc["action"].as<String>();
+  if (action == "production") {
+    const auto control = doc["control"].as<JsonString>();
+    if (!control.c_str() || control.size() > 32 || strlen(control.c_str()) != control.size() ||
+        !doc["target"].is<uint16_t>() || !doc["value"].is<int32_t>()) {
+      jsonError(400, "Expected control name, integer target and value"); return;
+    }
+    const auto result = atemClient.adjust(control.c_str(), doc["target"], doc["value"]);
+    if (result == atem::Result::Invalid) {
+      jsonError(400, "Invalid production control, target or value"); return;
+    }
+    if (result != atem::Result::Accepted) {
+      jsonError(409, "Not sent: check ATEM feedback, pending commands and slot availability"); return;
+    }
+    // No older packet was pending. Keep the newly sent manual command alive.
+    controller.setAutomatic(false, millis());
+    programCoordinator.reset();
+    ++acceptedCommands;
+    logEvent(String("Production: ") + control.c_str() + " " + doc["target"].as<uint16_t>() +
+             " = " + doc["value"].as<int32_t>() + "; automation paused");
+    jsonOk("Sent. Check switcher feedback before continuing.");
+    return;
+  }
   const bool hasSource = action == "program" || action == "preview" || action == "mix";
   const bool keyAction = action == "dsk1_on" || action == "dsk1_off" || action == "dsk1_auto" ||
                          action == "dsk2_on" || action == "dsk2_off" || action == "dsk2_auto";
@@ -433,6 +465,7 @@ void configureWeb() {
   server.collectHeaders(headers, 2);
   server.on("/", HTTP_GET, [] { serveAsset("text/html; charset=utf-8", INDEX_HTML_GZ, INDEX_HTML_GZ_LEN); });
   server.on("/app.css", HTTP_GET, [] { serveAsset("text/css; charset=utf-8", APP_CSS_GZ, APP_CSS_GZ_LEN); });
+  server.on("/production.js", HTTP_GET, [] { serveAsset("application/javascript", PRODUCTION_JS_GZ, PRODUCTION_JS_GZ_LEN); });
   server.on("/app.js", HTTP_GET, [] { serveAsset("application/javascript", APP_JS_GZ, APP_JS_GZ_LEN); });
   server.on("/api/status", HTTP_GET, sendStatus);
   server.on("/api/mode", HTTP_POST, setMode);

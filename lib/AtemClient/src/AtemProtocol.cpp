@@ -103,6 +103,7 @@ void Session::clearSessionState() {
   for (auto& item : buffered_) item.used = false;
   const uint32_t generation = state_.connectionGeneration;
   state_ = AtemState{};
+  production_.reset();
   state_.connectionGeneration = generation;
   nextTxSequence_ = 1;
   lastRxSequence_ = 0;
@@ -273,6 +274,12 @@ bool Session::command(const char name[4], uint16_t input, uint32_t now) {
 
 bool Session::commands(const Command* blocks, size_t count, uint32_t now) {
   if (count == 0 || count > kMaxBlocks) return false;
+  size_t length = kHeaderSize;
+  for (size_t i = 0; i < count; ++i) {
+    if (!blocks[i].size || blocks[i].size > sizeof(blocks[i].data) || blocks[i].size % 4) return false;
+    length += 8 + blocks[i].size;
+  }
+  if (length > sizeof(Pending::packet)) return false;
   // A manual command may arrive before the next regular tick. Do not accept work
   // on a connection whose last feedback/previous command has already expired.
   if (phase_ == Phase::Ready &&
@@ -292,16 +299,17 @@ bool Session::commands(const Command* blocks, size_t count, uint32_t now) {
   item.createdAt = item.sentAt = now;
   Header header;
   header.flags = AckRequest;
-  item.length = static_cast<uint16_t>(kHeaderSize + count * 12);
+  item.length = static_cast<uint16_t>(length);
   header.length = item.length;
   header.session = sessionId_;
   header.sequence = item.sequence;
   encodeHeader(item.packet, header);
+  uint8_t* dest = item.packet + kHeaderSize;
   for (size_t i = 0; i < count; ++i) {
-    uint8_t* dest = item.packet + kHeaderSize + 12 * i;
-    write16(dest, 12);
+    write16(dest, 8 + blocks[i].size);
     memcpy(dest + 4, blocks[i].name, 4);
-    memcpy(dest + 8, blocks[i].data, 4);
+    memcpy(dest + 8, blocks[i].data, blocks[i].size);
+    dest += 8 + blocks[i].size;
   }
   if (!transmit(item.packet, item.length)) {
     ++stats_.rejectedCommands;
@@ -396,8 +404,17 @@ void Session::parseCommands(const uint8_t* payload, size_t size) {
     } else if (commandIs(name, "InCm")) {
       initComplete_ = true;
     }
+    production_.receive(name, body, bodySize, state_.version);
     offset += length;
   }
+}
+
+Result Session::adjust(const char* control, uint16_t target, int32_t value, uint32_t now) {
+  Command block{};
+  const auto result = production_.encode(control, target, value, state_.version, block);
+  if (result != Result::Accepted) return result;
+  if (!connected() || pendingCount_) return Result::Unavailable;
+  return commands(&block, 1, now) ? Result::Accepted : Result::Unavailable;
 }
 
 void Session::updateReady() {

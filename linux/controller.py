@@ -192,6 +192,7 @@ class Controller:
                     "product": "ATEM REMOTE · GVG100", "version": None,
                     "commandsSent": r.sent, "errors": r.errors, "pendingCommands": 0, "retransmissions": 0}
         return {"configured": bool(self.config["atemIp"]), "connected": bool(s.connected),
+                "production": self.native.production() if s.connected else None,
                 "status": self.native.text(0), "error": self.native.text(1), "transport": "Ethernet",
                 "program": s.program if s.connected and s.programValid else None,
                 "preview": s.preview if s.connected and s.previewValid else None,
@@ -268,6 +269,19 @@ class Controller:
             actions = ["program", "preview", "cut", "auto", "ftb", "mix",
                        "dsk1_on", "dsk1_off", "dsk1_auto", "dsk2_on", "dsk2_off", "dsk2_auto"]
             action = body.get("action")
+            if action == "production":
+                if self.remote:
+                    raise ControlError(409, "Production controls require primary ATEM Ethernet control")
+                name = settings.text(body.get("control"), 1, 32, "control")
+                target = settings.integer(body.get("target"), 1, 65535, "target")
+                value = settings.integer(body.get("value"), -1000000, 1000000, "value")
+                result = self.native.call("adjust", name.encode(), target, value, now)
+                if result == 0:
+                    raise ValueError("Invalid production control, target or value")
+                if result != 2:
+                    raise ControlError(409, "Not sent: check ATEM feedback, pending commands and slot availability")
+                self.log(f"Production: {name} {target} = {value}; automation paused")
+                return {"ok": True, "message": "Sent. Check switcher feedback before continuing."}
             if action not in actions:
                 raise ValueError("Unknown ATEM action")
             source = 0
@@ -390,8 +404,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if response is not None:
             self.reply(200, response)
-        elif self.path in ("/", "/app.js", "/app.css"):
+        elif self.path in ("/", "/app.js", "/production.js", "/app.css"):
             asset = {"/": ("index.html", "text/html; charset=utf-8"),
+                     "/production.js": ("production.js", "application/javascript"),
                      "/app.js": ("app.js", "application/javascript"),
                      "/app.css": ("app.css", "text/css; charset=utf-8")}[self.path]
             self.reply(200, (ROOT / "web" / asset[0]).read_bytes(), asset[1])

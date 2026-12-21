@@ -14,6 +14,11 @@ Both use the same arbitration, Program coordinator, ATEM protocol code and local
 web dashboard. The dashboard provides manual switching, actual Program/Preview
 feedback, live alarm status and persistent configuration.
 
+On Ethernet, open **Production** for AUX 1–3, color generators, multiview,
+transition rates and effects, USK 1–4, DSK 1–2, media players, macros and audio.
+[Production controls, command table and checkout](docs/production.md).
+Each Apply pauses automatic routing. Check feedback before resuming Auto.
+
 The current wiring procedure targets **Harmonic ProView 7000** receivers; the earlier
 **7100** compatibility review is retained for installations using that model. Their GPI
 outputs are configurable **dry relay contacts**, so the input interface must sense

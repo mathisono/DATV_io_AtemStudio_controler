@@ -165,6 +165,23 @@ uint32_t datv_action(Core* c, uint32_t action, uint32_t source, uint32_t now) {
   if (accepted) ++c->sent; else ++c->errors;
   return accepted;
 }
+uint32_t datv_adjust(Core* c, const char* control, uint32_t target, int32_t value, uint32_t now) {
+  if (c->remoteTake || target > UINT16_MAX) return static_cast<uint32_t>(atem::Result::Invalid);
+  const auto result = c->session.adjust(control, target, value, now);
+  if (result == atem::Result::Accepted) {
+    // adjust requires an empty window. The sole pending packet is manual;
+    // the normal pause() would mistake it for an old automatic take.
+    c->arb.setAutomatic(false, now);
+    c->coordinator.reset();
+    ++c->sent;
+  } else ++c->errors;
+  return static_cast<uint32_t>(result);
+}
+
+void datv_production(Core* c, atem::Production::Visitor visit) {
+  if (!c->remoteTake && c->session.connected()) c->session.production().visit(visit, nullptr);
+}
+
 void datv_status(Core* c, NativeStatus* o) {
   const auto& s = c->session.state(); const auto& stats = c->session.stats();
   const auto& a = c->arb.selection();

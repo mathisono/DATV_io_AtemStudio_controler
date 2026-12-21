@@ -17,6 +17,7 @@ SUITES = {
     "atem-session": [
         "-Ilib/AtemClient/include",
         "lib/AtemClient/src/AtemProtocol.cpp",
+        "lib/AtemClient/src/Production.cpp",
         "lib/AtemClient/tests/session_test.cpp",
     ],
     "program-coordinator": [

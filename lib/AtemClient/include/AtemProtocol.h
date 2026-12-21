@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Production.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -130,17 +131,16 @@ class Session {
   bool setDsk(uint8_t key, bool onAir, uint32_t now);
   bool autoDsk(uint8_t key, uint32_t now);
 
+  const Production& production() const { return production_; }
+  Result adjust(const char* control, uint16_t target, int32_t value, uint32_t now);
+
   void noteForeignPacket() { ++stats_.foreignPackets; }
   void noteMalformedPacket() { ++stats_.malformedPackets; }
 
  private:
-  struct Command {
-    const char* name;
-    uint8_t data[4];
-  };
   static constexpr size_t kMaxBlocks = 4;
   struct Pending {
-    uint8_t packet[kHeaderSize + 12 * kMaxBlocks] = {};
+    uint8_t packet[kHeaderSize + 8 + sizeof(Command::data)] = {};
     uint16_t length = 0;
     uint16_t sequence = 0;
     uint32_t createdAt = 0;
@@ -160,6 +160,7 @@ class Session {
   Phase phase_ = Phase::Stopped;
   Error error_ = Error::None;
   AtemState state_;
+  Production production_;
   AtemStats stats_;
   uint16_t sessionId_ = 0;
   uint16_t handshakeSessionId_ = 0;

@@ -6,6 +6,7 @@
   const state = { status: null, reachable: false, busy: false, polling: false,
     dirty: false, formReady: false, configSignature: '', eventSignature: '',
     rebootRequired: false, reauthRequired: false };
+  const production = window.createProductionPanel($, mutate);
   let pttTicket = null;
   const RECEIVER_COUNT = 6;
   const FIRST_RECEIVER_SOURCE = 2;
@@ -91,7 +92,10 @@
     $(id).className = `status-light ${condition ? 'good' : 'bad'}`;
   }
   function chooseTab(tab) {
-    if (tab !== 'control' && tab !== 'setup') return;
+    if (!['control', 'setup', 'production'].includes(tab)) return;
+    $('view-production').hidden = tab !== 'production';
+    document.querySelector('.page-heading h1').textContent =
+      tab === 'production' ? 'Production' : tab === 'setup' ? 'Controller setup' : 'Receiver routing';
     document.querySelectorAll('[data-tab]').forEach((button) => {
       const active = button.dataset.tab === tab;
       button.classList.toggle('active', active);
@@ -100,6 +104,7 @@
     });
     $('view-control').hidden = tab !== 'control';
     $('view-setup').hidden = tab !== 'setup';
+    updateAvailability();
   }
 
   function needsSource(action) {
@@ -117,6 +122,7 @@
     const canControl = canWrite && !status.capabilities?.monitorOnly && Boolean(status.atem?.connected);
     const atem = status?.atem || {};
     const direct = atem.transport === 'RS-422';
+    production.update(status, state.reachable, canControl && !direct && !atem.pendingCommands);
     const limit = atem.maxSource ?? ATEM_INPUT_COUNT;
     $('manual-source').disabled = !canControl;
     for (const option of $('manual-source').options) option.disabled = Number(option.value) > limit;

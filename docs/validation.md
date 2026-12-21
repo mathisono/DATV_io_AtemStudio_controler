@@ -20,23 +20,23 @@ pio run -d firmware/lattepanda-watchdog
 
 The native runner builds the real hardware-independent C++ modules with C++17,
 `-Wall -Wextra -Werror -pedantic`, then runs their scenario tests. It does not send
-network traffic to a real ATEM. The original 27 control scenario groups are supplemented by USB and PTT tests.
+network traffic to a real ATEM. The 30 control scenario groups are supplemented by USB and PTT tests.
 
 | Area | Checked behavior |
 | --- | --- |
 | S3 boot and USB | Stable selector vs open, ambiguous or bouncing inputs; contact filtering across timer wrap, malformed and fragmented Q1 frames, recovery and mask order. Mint tests cover IN2 → SDI 3 and stale USB disarming. See [hardware checks](esp32-s3.md). |
 | Alarm arbitration | Eight scenario groups: acquisition/release filtering, five-minute rotation, all six channels, source loss, priority/mapping, fixed conflict output, manual/reconfigure behavior, electrical inversion/disabled inputs, and wrapping timers |
-| ATEM UDP session | Ten scenario groups: MIX retries, DSK state and version-dependent AUTO, initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
+| ATEM UDP session | Thirteen scenario groups: masked production packets, signed DVE and key values, multiview versions, media and macro restrictions, MIX retries, DSK state and version-dependent AUTO, initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
 | Program coordination | Nine scenario groups: pending automatic requests versus external takeover, own feedback before ACK, feedback gaps, obsolete target cancellation, confirmation timeout, reconnect retry budget, and wrapping request timers |
 | Protocol sequence limit | 32,769 real command/ACK cycles within the native simulator exercise the outgoing 15-bit sequence rollover |
+| Production | Linux loopback checks AUX bytes, interlocks, automation pause and separate ACK/feedback. The dashboard test checks pending edits, signed masks, gain, macro lists and disconnects. See [off-air checkout](production.md#off-air-checkout). |
 | Web behavior | Actual dashboard assets under jsdom: HDMI Pi and spare SDI selection, mapped Take, actual-feedback-only Program tally, CSRF token refresh, safe text rendering, preserved unsaved edits, validation, Wi-Fi credential clearing, stale/disconnected state and password reauthentication |
 | Firmware | PlatformIO builds for Olimex `esp32-poe-iso`, generic WROOM `esp32dev_wifi` and Waveshare `esp32-s3-w5500`, including the embedded compressed web assets |
 
 The protocol engine and Program coordinator additionally passed AddressSanitizer and UndefinedBehaviorSanitizer
 checks. In the restricted implementation environment, LeakSanitizer was disabled
-because it could not inspect `/proc`. Dashboard tests validate DOM interactions,
-not layout: browser screenshot verification was unavailable because the Chromium
-download endpoints returned invalid archives.
+because it could not inspect `/proc`. Dashboard tests validate DOM interactions. Check the Production tab visually
+at desktop and phone widths when changing its layout.
 
 GitHub Actions repeats the native/dashboard tests, Linux integration tests, three
 ESP32 builds and both onboard Arduino compile checks. The

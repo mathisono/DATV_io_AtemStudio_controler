@@ -74,6 +74,7 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
 (async () => {
   try {
     assert.ok([...document.querySelectorAll('[data-action]')].every((button) => button.disabled), 'No live actions are enabled before initial status');
+    window.eval(fs.readFileSync(path.join(root, 'web/production.js'), 'utf8'));
     window.eval(script);
     await settle();
     assert.equal(document.querySelectorAll('.input-card').length, 6);
@@ -323,6 +324,70 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     await refresh();
     assert.equal(get('ptt-panel').hidden, true, 'No PTT controls on ESP32');
     assert.equal(field('wifiSsid').closest('label').hidden, false, 'ESP32 setup remains available');
+    const prod = status.atem.production = {
+      aux: [2, null, 1], mixRate: [25], dskLeft: [0, -1000], audioGain: [32768],
+      macro: [0], macroRecord: [0], macroSlots: [1, 2, 3, 0]
+    };
+    await refresh();
+    document.querySelector('[data-tab="production"]').click();
+    const section = name => [...get('studio-nav').children].find(b => b.textContent === name).click();
+    const aux = get('studio-aux-1');
+    assert.equal(aux.value, '2');
+    assert.equal(get('studio-aux-2').disabled, true, 'Unknown output stays locked');
+    edit(aux, '10010');
+    prod.aux[0] = 4;
+    await refresh();
+    assert.equal(aux.value, '10010', 'An external route does not overwrite a pending edit');
+    assert.equal(aux.closest('.studio-row').querySelector('output').textContent, 'SDI 4');
+    aux.nextElementSibling.click();
+    await settle();
+    assert.deepEqual(requests.at(-1).body, {action:'production', control:'aux', target:1, value:10010});
+    assert.equal(aux.value, '4', 'No invented Aux feedback');
+    status.atem.pendingCommands = 1;
+    await refresh();
+    assert.equal(aux.disabled, true);
+    status.atem.pendingCommands = 0;
+    status.capabilities = {monitorOnly:true};
+    await refresh();
+    assert.equal(aux.disabled, true);
+    assert.equal(get('studio-mode').textContent, 'MONITOR ONLY');
+    delete status.capabilities;
+    status.atem.transport = 'RS-422';
+    await refresh();
+    assert.equal(aux.disabled, true);
+    delete status.atem.transport;
+    await refresh();
+    section('Transitions');
+    const rate = get('studio-mixRate-1');
+    edit(rate, '251');
+    assert.equal(rate.nextElementSibling.disabled, true);
+    section('Downstream');
+    const selector = document.querySelector('.studio-target select');
+    selector.value = '2';
+    selector.dispatchEvent(new window.Event('change'));
+    const left = get('studio-dskLeft-2');
+    assert.equal(left.value, '-1');
+    edit(left, '-2.5');
+    left.nextElementSibling.click();
+    await settle();
+    assert.deepEqual(requests.at(-1).body, {action:'production', control:'dskLeft', target:2, value:-2500});
+    section('Media & macros');
+    assert.deepEqual(options(get('studio-macro-1')), ['', '2']);
+    assert.deepEqual(options(get('studio-macroRecord-1')), ['', '1']);
+    section('Audio');
+    const gain = get('studio-audioGain-1');
+    assert.equal(gain.value, '0');
+    edit(gain, '-90');
+    gain.nextElementSibling.click();
+    await settle();
+    assert.deepEqual(requests.at(-1).body, {action:'production', control:'audioGain', target:1, value:0});
+    status.atem.connected = false;
+    await refresh();
+    assert.equal(gain.disabled, true);
+    assert.equal(gain.value, '');
+    status.atem.connected = true;
+    document.querySelector('[data-tab="setup"]').click();
+    await refresh();
     configResponse = { ok: true, rebootRequired: false, reauthRequired: true };
     edit(field('adminPassword'), 'test-password-only');
     submit();

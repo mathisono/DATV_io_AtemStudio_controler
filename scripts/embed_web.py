@@ -8,7 +8,7 @@ project = Path(env.subst("$PROJECT_DIR"))
 generated = Path(env.subst("$BUILD_DIR")) / "generated"
 generated.mkdir(parents=True, exist_ok=True)
 lines = ["#pragma once", "#include <Arduino.h>"]
-for filename, symbol in [("index.html", "INDEX_HTML_GZ"), ("app.css", "APP_CSS_GZ"), ("app.js", "APP_JS_GZ")]:
+for filename, symbol in [("index.html", "INDEX_HTML_GZ"), ("app.css", "APP_CSS_GZ"), ("production.js", "PRODUCTION_JS_GZ"), ("app.js", "APP_JS_GZ")]:
     data = gzip.compress((project / "web" / filename).read_bytes(), compresslevel=9, mtime=0)
     lines.append(f"static const uint8_t {symbol}[] PROGMEM = {{")
     for start in range(0, len(data), 20):

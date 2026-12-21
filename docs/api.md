@@ -78,6 +78,18 @@ enable this controller's automatic routing. Use `/api/mode` for that.
 absolute FTB state, so clients must not blindly repeat the HTTP request after an
 ambiguous response. Consult the reported feedback before another operator action.
 
+### Production controls (Ethernet)
+
+```json
+{"action":"production","control":"aux","target":2,"value":10010}
+```
+
+This routes Program to AUX 2. See the [control names, units and limits](production.md).
+`target` is one-based, `value` is an integer. Read the corresponding element of
+`atem.production` in status; missing or null means unknown. HTTP 400 indicates
+invalid arguments, 409 indicates unavailable feedback, pending work or a mode
+interlock. An accepted change pauses automation; no action is queued for later.
+
 ## Configuration
 
 Start with the `config` object returned by status, edit it, and send the complete

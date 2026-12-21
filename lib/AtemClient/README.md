@@ -1,8 +1,8 @@
 # ATEM transport
 
-This library implements only the M/E 1 controls (protocol index 0) used by this project. It has no
-runtime dependency on an external ATEM library. `AtemProtocol.h/.cpp` is ordinary
-C++11; `AtemClient.h/.cpp` adds the ESP32 Arduino `WiFiUDP` socket wrapper, which
+This library implements the M/E 1 and production controls (protocol index 0) used by this project. It has no
+runtime dependency on an external ATEM library. `AtemProtocol` and `Production` use standard
+C++17; `AtemClient.h/.cpp` adds the ESP32 Arduino `WiFiUDP` socket wrapper, which
 can use Wi-Fi or the ESP32's native Ethernet stack.
 
 ## Scope and compatibility
@@ -17,10 +17,17 @@ feedback. AUTO requires `_ver` because the key ID moves from byte 0 to byte 1
 at protocol 2.29. The separate [Linux RS-422 driver](../../docs/serial-control.md)
 uses GVG100 on the switcher's REMOTE port.
 
-The application permits Black (0) and external inputs 1–10. Input 1 is the
+The main Program/Preview selector permits Black (0) and external inputs 1–10. Input 1 is the
 Raspberry Pi over HDMI; six receiver contacts map to SDI 2–7 by default.
 The transport keeps full source IDs in feedback, including internal sources
-selected by another panel. It does not select the physical connector or control Aux.
+selected by another panel. It does not change the physical HDMI/SDI selector.
+
+[Production](../../docs/production.md) adds AUX, multiview, transition, key,
+player, macro and classic audio controls. `Session::adjust` checks live feedback,
+the allowlist and an empty send window. `Production::visit` exposes feedback
+in operator order. `Production.cpp` maps individual properties to command masks,
+bank indices, lengths and signed or unsigned big-endian values. No raw commands
+are accepted from the web client.
 
 This is a community-protocol implementation, independent of the Blackmagic SDK.
 See [Blackmagic ATEM developer resources](https://www.blackmagicdesign.com/developer/products/atem/resources).
@@ -69,10 +76,10 @@ explicitly provided.
 From the repository root:
 
 ```sh
-g++ -std=c++11 -Wall -Wextra -Werror -pedantic \
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
   -fsanitize=address,undefined -fno-omit-frame-pointer -g \
   -Ilib/AtemClient/include lib/AtemClient/src/AtemProtocol.cpp \
-  lib/AtemClient/tests/session_test.cpp -o /tmp/datv-atem-protocol-test
+  lib/AtemClient/src/Production.cpp lib/AtemClient/tests/session_test.cpp -o /tmp/datv-atem-protocol-test
 /tmp/datv-atem-protocol-test
 ```
 

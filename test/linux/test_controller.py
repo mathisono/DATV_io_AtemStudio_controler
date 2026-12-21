@@ -306,6 +306,7 @@ class HostIntegration(unittest.TestCase):
                                ("/api/action", {"action": "program", "source": 3}),
                                ("/api/action", {"action": "preview", "source": 1}),
                                ("/api/action", {"action": "mix", "source": 3}),
+                               ("/api/action", {"action": "production", "control": "aux", "target": 1, "value": 2}),
                                ("/api/action", {"action": "dsk2_auto"})):
                 with self.assertRaises(ControlError) as error:
                     c.mutate(path, body)
@@ -333,6 +334,43 @@ class HostIntegration(unittest.TestCase):
                 self.assertEqual((len(data), data[0] >> 3), (12, 0x10), "Expected only session ACKs")
                 acks.append(struct.unpack_from("!H", data, 4)[0])
             self.assertIn(2, acks, "Still acknowledges the other panel's changes")
+
+    def test_production_tracks_feedback_and_pauses_only_after_send(self):
+        c = self.controller
+        route = {"action": "production", "control": "aux", "target": 2, "value": 10010}
+        with self.connected_bench() as (peer, address):
+            body = block("AuxS", bytes([1, 0, 0, 3])) + block("DskP", bytes(10) + struct.pack("!h", -2500) + bytes(8))
+            peer.sendto(packet(1, 0x8001, 2, body), address)
+            self.now = .03
+            c.tick()
+            state = c.status()["atem"]["production"]
+            self.assertEqual(state["aux"], [None, 3, None])
+            self.assertEqual(state["dskTop"], [-2500, None])
+            c.mutate("/api/mode", {"mode": "auto"})
+            for bad in ({"value": True}, {"target": 4}, {"control": "CAuS"},
+                        {"control": "aux\x00junk"}, {"value": 11}):
+                with self.assertRaises(ValueError):
+                    c.mutate("/api/action", {**route, **bad})
+            with self.assertRaises(ControlError):
+                c.mutate("/api/action", {**route, "target": 1})
+            self.assertEqual(c.status()["mode"], "auto")
+            self.assertTrue(c.mutate("/api/action", route)["ok"])
+            self.assertEqual(c.status()["mode"], "manual")
+            self.assertEqual(c.status()["atem"]["pendingCommands"], 1)
+            with self.assertRaises(ControlError):
+                c.mutate("/api/action", route)
+            outgoing = peer.recv(2048)
+            while len(outgoing) == 12:
+                outgoing = peer.recv(2048)
+            self.assertEqual(outgoing, packet(1, 0x8001, 1, block("CAuS", bytes([1, 1, 39, 26]))))
+            peer.sendto(packet(16, 0x8001, ack=1), address)
+            self.now = .04
+            c.tick()
+            self.assertEqual(c.status()["atem"]["production"]["aux"][1], 3, "ACK is not routing feedback")
+            peer.sendto(packet(1, 0x8001, 3, block("AuxS", bytes([1, 0, 39, 26]))), address)
+            self.now = .05
+            c.tick()
+            self.assertEqual(c.status()["atem"]["production"]["aux"][1], 10010)
 
     def test_real_serial_and_udp_flow_with_host_stall(self):
         c = self.controller

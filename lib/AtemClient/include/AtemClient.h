@@ -25,6 +25,10 @@ class AtemClient {
 
   // true = sent and tracked in this session; it does not mean confirmed on air.
   // Calls while disconnected or when the bounded transmit window is full fail.
+  const atem::Production& production() const { return session_.production(); }
+  atem::Result adjust(const char* name, uint16_t target, int32_t value) {
+    return session_.adjust(name, target, value, millis());
+  }
   bool setProgram(uint16_t input) { return session_.setProgram(input, millis()); }
   bool setPreview(uint16_t input) { return session_.setPreview(input, millis()); }
   bool cut() { return session_.cut(millis()); }
