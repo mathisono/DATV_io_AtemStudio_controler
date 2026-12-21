@@ -41,6 +41,7 @@ class NativeIntegration(unittest.TestCase):
         self.packets, self.events = [], []
         self.core = Native(lambda data: self.packets.append(data) or True, self.events.append)
         self.config = settings.defaults()
+        self.config["multiPolicy"] = "round_robin"  # original routing profile
         self.config["acquireMs"] = self.config["releaseMs"] = 0
         self.core.configure(self.config, 0)
 
@@ -74,6 +75,83 @@ class NativeIntegration(unittest.TestCase):
         self.core.call("tick", 8)
         self.assertEqual(self.core.status().program, 10)
         self.assertTrue(self.core.status().automatic)
+
+    def test_station_wire_order_and_media_feedback(self):
+        cfg = settings.defaults()
+        self.assertEqual(cfg["multiPolicy"], "w6cx")
+        cfg.update(acquireMs=0, releaseMs=0, fallbackSource=1)
+        cfg["inputs"][5]["source"] = 10
+        with self.assertRaisesRegex(ValueError, "multiview"):
+            settings.validate(cfg)
+        cfg["inputs"][5]["source"] = 7
+        c = self.core
+        c.configure(settings.validate(cfg), 0)
+        handshake(c)
+        rx = 1
+
+        def report(t, *blocks, ack=0):
+            nonlocal rx
+            if ack:
+                data = packet(16, 0x8001, ack=ack)
+                c.call("receive", data, len(data), t)
+            rx += 1
+            data = packet(1, 0x8001, rx, b"".join(blocks))
+            c.call("receive", data, len(data), t)
+            c.call("tick", t)
+
+        def commands():
+            return [p[16:] for p in self.packets if len(p) > 20]
+
+        def key(on, moving=False):
+            return block("DskS", bytes([0, on, moving, moving, 0, 0, 0, 0]))
+
+        def pgm(source):
+            return block("PrgI", struct.pack("!HH", 0, source))
+
+        c.call("inputs", 62, 1, 3)
+        self.assertFalse(c.call("mode", 1, 3))
+        report(4, block("_ver", bytes([0,2,0,29])), key(0),
+               block("MPCE", bytes([1,2,0,0])), block("RCPS", bytes([1,0,0,0,0,0,0,0])))
+        self.assertTrue(c.call("mode", 1, 5))
+        c.call("tick", 6)
+        report(10, key(1, True), ack=1)
+        self.assertEqual(commands(), [b"DDsA" + bytes(4)])
+        report(100, key(1))
+        self.assertEqual(commands()[-1], b"CPgI" + bytes([0,0,0,2]))
+        report(150, pgm(2), ack=2)
+        for t in range(1000, 5100, 1000):
+            report(t)
+        report(5149)
+        self.assertEqual(len(commands()), 2)
+        report(5150)
+        self.assertEqual(commands()[-1], b"DDsA" + bytes(4))
+        report(5200, key(0), ack=3)
+        c.call("inputs", 58, 1, 5300)
+        report(5300)
+        self.assertEqual(commands()[-1], b"CPgI" + bytes([0,0,0,10]))
+        report(5400, pgm(10), ack=4)
+        c.call("inputs", 63, 1, 6000)
+        for t in range(6000, 16000, 1000):
+            report(t)
+        self.assertEqual(len(commands()), 4)
+        report(16000)
+        self.assertEqual(commands()[-1], b"CPgI" + bytes([0,0,0,1]))
+        report(16050, pgm(1), ack=5)
+        for t in range(17000, 76000, 1000):
+            report(t)
+        self.assertEqual(len(commands()), 5)
+        report(76000)
+        self.assertEqual(commands()[-1], b"SCPS" + bytes([5,1,0,0,1,0,0,0]))
+        report(76010, block("RCPS", bytes([1,0,0,1,0,0,0,0])), ack=6)
+        self.assertEqual(commands()[-1], b"SCPS" + bytes([1,1,1,0,0,0,0,0]))
+        report(76020, ack=7)
+        self.assertEqual(len(commands()), 7)
+        report(76030, block("RCPS", bytes([1,1,0,0,0,0,0,0])))
+        self.assertEqual(commands()[-1], b"CPgI" + struct.pack("!HH", 0, 3020))
+        report(76040, pgm(3020), ack=8)
+        self.assertEqual(c.call("idle_remaining", 76040), 179960)
+        c.call("tick", 81040)  # session timeout: 5 seconds after the last packet
+        self.assertFalse(c.status().automatic, "Feedback loss during ID requires rearm")
 
     def test_manual_pi_and_spare_inputs(self):
         handshake(self.core, program=2)
@@ -176,6 +254,7 @@ class HostIntegration(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.path = Path(self.directory.name) / "config.json"
         self.config = settings.defaults()
+        self.config["multiPolicy"] = "round_robin"
         self.config["adminPassword"] = "test-password-only"
         self.config["acquireMs"] = 0
         settings.save(self.path, self.config)

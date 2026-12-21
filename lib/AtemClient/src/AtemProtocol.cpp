@@ -362,6 +362,14 @@ bool Session::autoDsk(uint8_t key, uint32_t now) {
   return commands(&block, 1, now);
 }
 
+// MP2 only. Stop and cue before play; respect the operator's loop setting.
+bool Session::stationClip(bool play, uint32_t now) {
+  if (!state_.idClipLoaded || !state_.idClipValid || pendingCount_) return false;
+  const Command cue{"SCPS", {5, 1, 0, 0, 1}, 8};
+  const Command start{"SCPS", {1, 1, 1}, 8};
+  return commands(play ? &start : &cue, 1, now);
+}
+
 void Session::parseCommands(const uint8_t* payload, size_t size) {
   // receive() already validated ALL blocks, so a malformed later block cannot
   // leave an earlier Program/Preview update partially applied.
@@ -385,6 +393,12 @@ void Session::parseCommands(const uint8_t* payload, size_t size) {
       state_.transitionValid = true;
     } else if (commandIs(name, "TrPr") && body[0] == 0) {
       state_.previewTransition = body[1] != 0;
+    } else if (commandIs(name, "MPCE") && bodySize >= 4 && body[0] == 1) {
+      state_.idClipLoaded = body[1] == 2;
+    } else if (commandIs(name, "RCPS") && bodySize >= 4 && body[0] == 1) {
+      state_.idClipValid = true;
+      state_.idClipPlaying = body[1] != 0;
+      state_.idClipCued = body[3] != 0;
     } else if (commandIs(name, "DskS") && body[0] < 2) {
       auto& key = state_.dsk[body[0]];
       key.valid = true;

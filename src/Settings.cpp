@@ -36,6 +36,7 @@ bool textIn(JsonVariantConst value, size_t low, size_t high) {
 Settings defaultSettings() {
   Settings out;
   out.adminPassword = randomPassword();
+  out.arbitration.policy = datv::MultiPolicy::W6cx;
   for (size_t i = 0; i < datv::kInputCount; ++i) {
     out.labels[i] = String("Receiver ") + (i + 1);
     out.arbitration.inputs[i].source = i + datv::kFirstReceiverSource;
@@ -49,6 +50,7 @@ const char* policyName(datv::MultiPolicy policy) {
   switch (policy) {
     case datv::MultiPolicy::Priority: return "priority";
     case datv::MultiPolicy::Conflict: return "conflict";
+    case datv::MultiPolicy::W6cx: return "w6cx";
     default: return "round_robin";
   }
 }
@@ -121,7 +123,7 @@ bool settingsFromJson(JsonObjectConst in, Settings& next, String& error, bool lo
   }
   if (!in["respectExternalControl"].is<bool>()) { error = "respectExternalControl must be boolean"; return false; }
   String policy = in["multiPolicy"].as<String>();
-  if (policy != "round_robin" && policy != "priority" && policy != "conflict") {
+  if (policy != "round_robin" && policy != "priority" && policy != "conflict" && policy != "w6cx") {
     error = "Unknown multiple-lock policy"; return false;
   }
   JsonArrayConst inputs = in["inputs"].as<JsonArrayConst>();
@@ -141,6 +143,9 @@ bool settingsFromJson(JsonObjectConst in, Settings& next, String& error, bool lo
     rule.source = input["source"].as<uint16_t>();
     rule.priority = input["priority"].as<uint8_t>();
     rule.activeHigh = input["activeHigh"].as<bool>();
+    if (policy == "w6cx" && rule.enabled && rule.source == datv::kMultiviewSource) {
+      error = "W6CX reserves SDI 10 for the multiview return"; return false;
+    }
     if (rule.enabled && used[rule.source]) { error = "Enabled alarms must map to distinct ATEM inputs"; return false; }
     if (rule.enabled) used[rule.source] = true;
     next.labels[i] = input["label"].as<String>();
@@ -155,7 +160,8 @@ bool settingsFromJson(JsonObjectConst in, Settings& next, String& error, bool lo
   next.arbitration.switchIntervalMs = in["switchIntervalSec"].as<uint32_t>() * 1000;
   next.arbitration.fallbackSource = in["fallbackSource"].as<uint16_t>();
   next.arbitration.conflictSource = in["conflictSource"].as<uint16_t>();
-  next.arbitration.policy = policy == "priority" ? datv::MultiPolicy::Priority :
+  next.arbitration.policy = policy == "w6cx" ? datv::MultiPolicy::W6cx :
+                            policy == "priority" ? datv::MultiPolicy::Priority :
                             policy == "conflict" ? datv::MultiPolicy::Conflict : datv::MultiPolicy::RoundRobin;
   next.respectExternalControl = in["respectExternalControl"].as<bool>();
   return true;

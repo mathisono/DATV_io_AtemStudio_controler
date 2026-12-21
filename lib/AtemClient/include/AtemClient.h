@@ -36,6 +36,7 @@ class AtemClient {
   bool fadeToBlack() { return session_.fadeToBlack(millis()); }
   bool mixTo(uint16_t source) { return session_.mixTo(source, 0, millis()); }
   bool setDsk(uint8_t key, bool onAir) { return session_.setDsk(key, onAir, millis()); }
+  bool stationClip(bool play) { return session_.stationClip(play, millis()); }
   bool autoDsk(uint8_t key) { return session_.autoDsk(key, millis()); }
 
  private:

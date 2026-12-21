@@ -8,6 +8,10 @@ constexpr uint8_t kMaximumAttempts = 3;
 }
 
 void ProgramCoordinator::reset() {
+  id_ = Id::Ready;
+  clip_ = Clip::Waiting;
+  live_ = idle_ = stopClip_ = false;
+  generation_ = 0;
   desired_ = pending_ = possiblyApplied_ = kNoSource;
   attempts_ = 0;
   haveAttempt_ = false;
@@ -89,6 +93,147 @@ ProgramDecision ProgramCoordinator::decide(const ProgramFeedback& feedback,
   result.action = ProgramAction::Request;
   result.source = desired;
   return result;
+}
+
+namespace {
+constexpr uint32_t kFadeTimeout = 15000; // supports slow 250-frame fades
+constexpr uint32_t kIdHold = 5000;
+constexpr uint32_t kLossHold = 10000;
+constexpr uint32_t kClipAt = kLossHold + 60000;
+constexpr uint32_t kReleaseAt = kLossHold + 240000;
+ProgramDecision fault(const char* reason) {
+  return {ProgramAction::PauseUnconfirmed, kNoSource, reason};
+}
+}
+
+const char* ProgramCoordinator::idStatus() const {
+  switch (id_) {
+    case Id::FadeIn: return "Fading DSK 1 on";
+    case Id::Taking: return "Waiting for Program";
+    case Id::Holding: return "DSK 1 ID on air";
+    case Id::FadeOut: return "Fading DSK 1 off";
+    default: return "";
+  }
+}
+
+const char* ProgramCoordinator::idleStatus() const {
+  if (!idle_) return "";
+  switch (clip_) {
+    case Clip::Waiting: return "No lock";
+    case Clip::Cueing: return "Cueing MP2";
+    case Clip::Starting: return "Starting MP2";
+    case Clip::Playing: return "MP2 ID playing";
+    case Clip::Finished: return "MP2 ID finished";
+  }
+  return "";
+}
+
+uint32_t ProgramCoordinator::idleRemaining(uint32_t now) const {
+  const uint32_t elapsed = now - idleSince_;
+  return idle_ && elapsed < kReleaseAt ? kReleaseAt - elapsed : 0;
+}
+
+ProgramDecision ProgramCoordinator::route(const ProgramFeedback& f, const Selection& s,
+                                          MultiPolicy policy, uint32_t now) {
+  if (policy != MultiPolicy::W6cx) return decide(f, s.source, now);
+  // A DSK AUTO is a toggle. Never infer key state or issue a second toggle
+  // to recover a lost session. The operator must check the key before resuming.
+  if (!f.synchronized || !f.valid || (generation_ && f.generation != generation_))
+    return fault("W6CX lost switcher feedback; check DSK 1 before resuming");
+  generation_ = f.generation;
+  const bool busy = f.inTransition || f.inFlight || pending_ != kNoSource;
+  const bool locked = s.eligibleCount != 0;
+  if (locked) {
+    if (idle_) {
+      stopClip_ = clip_ == Clip::Playing || clip_ == Clip::Starting;
+      clip_ = Clip::Waiting;
+    }
+    idle_ = false;
+    live_ = true;
+  } else if (live_) {
+    live_ = false;
+    idle_ = true;
+    idleSince_ = now;
+  }
+  const uint32_t elapsed = now - idleSince_;
+  if (idle_ && elapsed >= kReleaseAt) {
+    idle_ = false;
+    stopClip_ = clip_ == Clip::Playing || clip_ == Clip::Starting;
+    clip_ = Clip::Waiting;
+  }
+  uint16_t target = s.source;
+  if (idle_ && elapsed < kLossHold) target = kNoSource; // hold the picture
+  if (!locked && elapsed >= kLossHold && id_ == Id::Shown) id_ = Id::Ready;
+
+  if (locked && id_ == Id::Ready) {
+    if (!f.keyValid) return fault("W6CX needs DSK 1 feedback and ATEM version");
+    if (busy || f.keyMoving) return decide(f, kNoSource, now);
+    if (f.keyOn) {
+      id_ = Id::Shown; // already on air: do not remove an operator's key
+    } else {
+      id_ = Id::FadeIn;
+      idSince_ = now;
+      return {ProgramAction::FadeId, kNoSource, "First lock: fade DSK 1 on"};
+    }
+  }
+  if (id_ == Id::FadeIn || id_ == Id::FadeOut) {
+    const bool entering = id_ == Id::FadeIn;
+    if (now - idSince_ >= kFadeTimeout)
+      return fault("DSK 1 fade unconfirmed; check key and resume manually");
+    if (!f.keyValid || f.keyMoving || f.keyOn != entering || f.inFlight) {
+      // Only the opening fade gates a take. Changes in the number of locks
+      // must still reach Program while the ID fades away.
+      if (!entering && locked) return decide(f, target, now);
+      return {};
+    }
+    if (!entering) {
+      id_ = locked || elapsed < kLossHold ? Id::Shown : Id::Ready;
+    } else {
+      id_ = Id::Taking;
+    }
+  }
+  if (id_ == Id::Taking || id_ == Id::Holding) {
+    if (!f.keyValid || !f.keyOn || f.keyMoving)
+      return fault("DSK 1 changed externally during ID; automation paused");
+    if (id_ == Id::Taking && locked && f.program == target && !f.inTransition &&
+        pending_ == kNoSource) {
+      id_ = Id::Holding;
+      idSince_ = now; // five seconds from actual Program feedback, not the UDP ACK
+    }
+    if ((!locked || (id_ == Id::Holding && now - idSince_ >= kIdHold)) && !busy) {
+      id_ = Id::FadeOut;
+      idSince_ = now;
+      return {ProgramAction::FadeId, kNoSource, "Fade DSK 1 off"};
+    }
+  }
+
+  if (idle_ && elapsed >= kClipAt && clip_ != Clip::Finished) {
+    if (!f.clipReady) return fault("MP2 clip or playback feedback unavailable");
+    if ((clip_ == Clip::Cueing || clip_ == Clip::Starting) &&
+        now - clipSince_ >= kConfirmationTimeoutMs)
+      return fault("MP2 playback command unconfirmed");
+    if (clip_ == Clip::Waiting && !busy) {
+      clip_ = Clip::Cueing;
+      clipSince_ = now;
+      return {ProgramAction::CueClip, kNoSource, "Cue MP2 idle ID"};
+    }
+    if (clip_ == Clip::Cueing && !busy && f.cued && !f.playing) {
+      clip_ = Clip::Starting;
+      clipSince_ = now;
+      return {ProgramAction::PlayClip, kNoSource, "Play MP2 idle ID"};
+    }
+    if (clip_ == Clip::Starting && f.playing) clip_ = Clip::Playing;
+    if (clip_ == Clip::Playing) {
+      if (f.playing) target = kStationPlayer;
+      else clip_ = Clip::Finished; // one-shot clip ended; restore fallback
+    }
+  }
+  if (stopClip_ && !busy && f.program != kStationPlayer && f.program == target) {
+    stopClip_ = false;
+    if (f.playing)
+      return {ProgramAction::CueClip, kNoSource, "Stop MP2 after returning to live or fallback"};
+  }
+  return decide(f, target, now);
 }
 
 void ProgramCoordinator::recordAttempt(uint16_t source, bool accepted, uint32_t now) {

@@ -34,6 +34,7 @@ class Native:
             "production": ([C.c_void_p, VISIT], None),
             "remote": ([C.c_void_p, REMOTE_TAKE, U, U, U, U, U], None),
             "status": ([C.c_void_p, C.POINTER(Status)], None),
+            "idle_remaining": ([C.c_void_p, U], U),
             "text": ([C.c_void_p, U], C.c_char_p),
         }
         for name, (args, result) in signatures.items():
@@ -51,7 +52,7 @@ class Native:
 
     def configure(self, value, now):
         config = Config(value["acquireMs"], value["releaseMs"], value["switchIntervalSec"] * 1000,
-                        ["round_robin", "priority", "conflict"].index(value["multiPolicy"]),
+                        ["round_robin", "priority", "conflict", "w6cx"].index(value["multiPolicy"]),
                         value["conflictSource"], value["fallbackSource"], value["respectExternalControl"])
         for key in ("enabled", "activeHigh", "source", "priority"):
             setattr(config, key, (U * 6)(*(v[key] for v in value["inputs"])))

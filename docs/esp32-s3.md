@@ -39,8 +39,9 @@ or power-up samples again**. Both controllers start with Auto paused.
   Do not parallel sensing supplies. Measure lock, loss, receiver off
   and cable removal separately. LOW is the initial asserted setting; change
   each receiver's polarity only after observing the actual truth table.
-- Leave **all digital outputs and transmitter PTT disconnected**. Neither
-  role operates the output expander.
+- Keep transmitter PTT disconnected through [OUT1 bench checks](w6cx.md).
+  Standalone W6CX can use OUT1. USB mode releases P0 on boot and cannot arm
+  it. OUT2–8 are not assigned by the controller.
 
 | Signal | Terminal / chip signal | S3 GPIO |
 | --- | --- | --- |
@@ -51,7 +52,7 @@ or power-up samples again**. Both controllers start with Auto paused.
 
 For a custom carrier, reproduce this map with protected, active-low inputs
 and idle-high bias on the MCU side. Keep GPIO19/20 for USB. HDMI 1 stays
-with the Raspberry Pi. Inputs 8–10 on the switcher are manual spares.
+with the Raspberry Pi. Inputs 8–9 are spare. Reserve SDI 10 for an external multiview return.
 
 ## Flash once
 

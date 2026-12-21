@@ -27,6 +27,7 @@ class RemoteTests(unittest.TestCase):
         self.now = 0
         self.config = settings.defaults()
         self.config["atemIp"] = "192.0.2.12"  # Direct mode must ignore this.
+        self.config["multiPolicy"] = "round_robin"
         self.config["acquireMs"] = 0
         self.c = Controller(self.config, Path(tmp.name)/"config.json", lambda: self.now,
                             atem_serial=self.path)

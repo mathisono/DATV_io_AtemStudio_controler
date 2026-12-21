@@ -20,6 +20,11 @@ SUITES = {
         "lib/AtemClient/src/Production.cpp",
         "lib/AtemClient/tests/session_test.cpp",
     ],
+    "w6cx": [
+        "-Iinclude", "-Ilib/Arbitration", "-Ilib/ProgramCoordinator",
+        "lib/Arbitration/Arbitration.cpp", "lib/ProgramCoordinator/ProgramCoordinator.cpp",
+        "test/native/w6cx_test.cpp",
+    ],
     "program-coordinator": [
         "-Ilib/Arbitration",
         "-Ilib/ProgramCoordinator",

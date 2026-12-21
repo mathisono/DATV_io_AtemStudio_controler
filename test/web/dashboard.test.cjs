@@ -291,6 +291,37 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     delete status.capabilities;
     await refresh();
     assert.equal(field('wifiSsid').closest('label').hidden, false, 'ESP32 setup remains available');
+    status.config.multiPolicy = 'w6cx';
+    status.atem.version = 0x2001c;
+    status.atem.program = 10;
+    status.automatic.reason = 'multiview';
+    status.automatic.remainingMs = 0;
+    status.ptt = {ready:true, armed:false, applied:false, fault:false};
+    status.mode = 'manual';
+    await refresh();
+    assert.match(get('program-label').textContent, /Multiview/);
+    assert.match(get('atem-address').textContent, /Protocol 2.28/);
+    assert.equal(get('tx-arm').disabled, true);
+    get('tx-level').value = 'low';
+    get('tx-level').dispatchEvent(new window.Event('change'));
+    get('tx-arm').click();
+    await settle();
+    assert.deepEqual(requests.at(-1).body, {action:'arm', activeHigh:false, verified:true});
+    assert.equal(requests.at(-1).url, '/api/ptt');
+    assert.equal(get('tx-state').textContent, 'DISARMED', 'Only reported status can show armed');
+    status.ptt = {ready:false, armed:true, applied:true, fault:false};
+    status.automatic.idleRemainingMs = 245000;
+    status.mode = 'auto';
+    await refresh();
+    assert.match(get('station-sequence').textContent, /Holding picture.*4:05/);
+    get('tx-release').click();
+    await settle();
+    assert.deepEqual(requests.at(-1).body, {action:'release'});
+    delete status.ptt;
+    status.mode = 'manual';
+    status.config.multiPolicy = 'conflict';
+    await refresh();
+    assert.equal(get('tx-bar').hidden, true);
     const prod = status.atem.production = {
       aux: [2, null, 1], mixRate: [25], dskLeft: [0, -1000], audioGain: [32768],
       macro: [0], macroRecord: [0], macroSlots: [1, 2, 3, 0]

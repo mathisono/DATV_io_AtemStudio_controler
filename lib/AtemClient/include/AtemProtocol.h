@@ -25,6 +25,10 @@ struct AtemState {
   bool inTransition = false;
   bool previewTransition = false;
   DownstreamKeyState dsk[2];
+  bool idClipLoaded = false;  // MP2 reserved for W6CX idle ID
+  bool idClipValid = false;
+  bool idClipPlaying = false;
+  bool idClipCued = false;
   uint32_t version = 0;
   char product[45] = {};
   uint32_t connectionGeneration = 0;
@@ -130,6 +134,7 @@ class Session {
   // Downstream keyers use zero-based wire IDs (0, 1).
   bool setDsk(uint8_t key, bool onAir, uint32_t now);
   bool autoDsk(uint8_t key, uint32_t now);
+  bool stationClip(bool play, uint32_t now);
 
   const Production& production() const { return production_; }
   Result adjust(const char* control, uint16_t target, int32_t value, uint32_t now);

@@ -48,9 +48,10 @@ class Core {
   datv::ProgramFeedback feedback() const {
     if (remoteTake) return remoteFeedback;
     const auto& s = session.state();
-    return {session.connected(), s.programValid, s.program,
-            s.connectionGeneration, s.transitionValid && s.inTransition,
-            session.pendingCommands()};
+    datv::ProgramFeedback result{session.connected(), s.programValid, s.program,
+            s.connectionGeneration, s.transitionValid && s.inTransition, session.pendingCommands()};
+    result.readStation(s);
+    return result;
   }
   void inputs(uint32_t mask, bool valid, uint32_t now) {
     if (!valid) {
@@ -74,7 +75,7 @@ class Core {
     const auto observation = coordinator.observe(feedback(), arb.automatic(), respectExternal);
     if (observation.external) pause(now, "External Program change; automation paused");
     if (!arb.automatic() || !fresh) return;
-    const auto decision = coordinator.decide(feedback(), arb.selection().source, now);
+    const auto decision = coordinator.route(feedback(), arb.selection(), config.policy, now);
     switch (decision.action) {
       case datv::ProgramAction::RestartSession:
         if (remoteTake) pause(now, "RS-422 Program not confirmed; automation paused");
@@ -82,6 +83,16 @@ class Core {
         break;
       case datv::ProgramAction::PauseUnconfirmed:
         ++errors; pause(now, decision.reason); break;
+      case datv::ProgramAction::FadeId:
+      case datv::ProgramAction::CueClip:
+      case datv::ProgramAction::PlayClip: {
+        const bool accepted = !remoteTake && (decision.action == datv::ProgramAction::FadeId
+            ? session.autoDsk(0, now)
+            : session.stationClip(decision.action == datv::ProgramAction::PlayClip, now));
+        if (accepted) { ++sent; log_(decision.reason); }
+        else { ++errors; pause(now, "W6CX ID command rejected; automation paused"); }
+        break;
+      }
       case datv::ProgramAction::Request: {
         const bool accepted = remoteTake ? remoteTake(decision.source) : session.setProgram(decision.source, now);
         coordinator.recordAttempt(decision.source, accepted, now);
@@ -139,6 +150,8 @@ uint32_t datv_restart_due(Core* c, uint32_t now) {
 }
 uint32_t datv_mode(Core* c, uint32_t automatic, uint32_t now) {
   if (!automatic) { c->pause(now, "Operator paused automatic switching"); return 1; }
+  if (c->config.policy == datv::MultiPolicy::W6cx &&
+      (c->remoteTake || !c->feedback().keyValid || c->feedback().keyMoving)) return 0;
   if (!c->fresh || !c->feedback().synchronized || c->session.pendingCommands()) return 0;
   if (!c->arb.automatic()) {
     c->coordinator.reset(); c->arb.setAutomatic(true, now);
@@ -198,7 +211,8 @@ void datv_status(Core* c, NativeStatus* o) {
   o->version = s.version; o->generation = s.connectionGeneration; o->lastRx = s.lastRxMs;
   o->pending = c->session.pendingCommands(); o->sent = c->sent;
   o->errors = c->errors + stats.malformedPackets + stats.sendErrors + stats.droppedCommands;
-  o->retries = stats.retransmissions; o->desired = a.source;
+  o->retries = stats.retransmissions;
+  o->desired = c->config.policy == datv::MultiPolicy::W6cx ? c->coordinator.desiredSource() : a.source;
   o->eligible = a.eligibleCount; o->remaining = a.remainingMs; o->restart = c->restart;
   for (size_t i = 0; i < 6; ++i) {
     const auto& input = c->arb.inputs()[i];
@@ -206,11 +220,15 @@ void datv_status(Core* c, NativeStatus* o) {
     o->qualifying[i] = input.qualifying; o->inputRemaining[i] = input.remainingMs;
   }
 }
+uint32_t datv_idle_remaining(Core* c, uint32_t now) { return c->coordinator.idleRemaining(now); }
+
 const char* datv_text(Core* c, uint32_t field) {
   switch (field) {
     case 0: return c->session.statusText();
     case 1: return c->session.errorText();
     case 2: return c->session.state().product;
+    case 4: return c->coordinator.idStatus();
+    case 5: return c->coordinator.idleStatus();
     default: return c->arb.selection().reason;
   }
 }

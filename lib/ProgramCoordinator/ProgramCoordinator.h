@@ -13,6 +13,18 @@ struct ProgramFeedback {
   uint32_t generation = 0;
   bool inTransition = false;
   size_t inFlight = 0;
+  bool keyValid = false, keyOn = false, keyMoving = false;
+  bool clipReady = false, playing = false, cued = false;
+
+  template<class State>
+  void readStation(const State& state) {
+    keyValid = state.version && state.dsk[0].valid;
+    keyOn = state.dsk[0].onAir;
+    keyMoving = state.dsk[0].transitioning;
+    clipReady = state.idClipLoaded && state.idClipValid;
+    playing = state.idClipPlaying;
+    cued = state.idClipCued;
+  }
 };
 
 struct ProgramObservation {
@@ -21,7 +33,12 @@ struct ProgramObservation {
   uint16_t program = 0;
 };
 
-enum class ProgramAction : uint8_t { None, Request, RestartSession, PauseUnconfirmed };
+enum class ProgramAction : uint8_t {
+  None, Request, RestartSession, PauseUnconfirmed, FadeId, CueClip, PlayClip
+};
+
+constexpr uint16_t kStationPlayer = 3020; // ATEM Media Player 2 fill
+
 
 struct ProgramDecision {
   ProgramAction action = ProgramAction::None;
@@ -46,6 +63,12 @@ class ProgramCoordinator {
                              bool respectExternalControl);
   ProgramDecision decide(const ProgramFeedback& feedback, uint16_t desired,
                          uint32_t now);
+  ProgramDecision route(const ProgramFeedback& feedback, const Selection& selection,
+                        MultiPolicy policy, uint32_t now);
+  const char* idStatus() const;
+  const char* idleStatus() const;
+  uint32_t idleRemaining(uint32_t now) const;
+  bool requestPtt() const { return live_ || idle_; }
   void recordAttempt(uint16_t source, bool accepted, uint32_t now);
   uint8_t attempts() const { return attempts_; }
   uint16_t pendingSource() const { return pending_; }
@@ -55,6 +78,12 @@ class ProgramCoordinator {
   }
 
  private:
+  enum class Id { Ready, FadeIn, Taking, Holding, FadeOut, Shown };
+  enum class Clip { Waiting, Cueing, Starting, Playing, Finished };
+  Id id_ = Id::Ready;
+  Clip clip_ = Clip::Waiting;
+  bool live_ = false, idle_ = false, stopClip_ = false;
+  uint32_t idSince_ = 0, idleSince_ = 0, clipSince_ = 0, generation_ = 0;
   uint16_t desired_ = kNoSource;
   uint16_t pending_ = kNoSource;
   uint16_t possiblyApplied_ = kNoSource;

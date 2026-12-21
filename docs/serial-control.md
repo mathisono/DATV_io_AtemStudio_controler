@@ -1,5 +1,7 @@
 # Direct ATEM control over RS-422
 
+For serial Auto, choose a policy other than W6CX. The W6CX sequence requires Ethernet for SDI 10 and Media Player 2.
+
 **Bench target:** LattePanda 3 Delta running Linux Mint → USB to full-duplex
 RS-422 adapter → rear DE-9 **REMOTE** on the ATEM 1 M/E Production Studio 4K.
 Use the switcher's GVG100 editor mode. The onboard Arduino still reads D4–D9

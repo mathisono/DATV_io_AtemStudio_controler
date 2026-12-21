@@ -57,7 +57,13 @@ version; the current lock indications come from qualified GPIO inputs.
 | --- | --- | --- |
 | 1 | Raspberry Pi via HDMI | Manual source; optional fallback or conflict source. No receiver alarm. |
 | 2–7 | ProView 1–6 via SDI, in order | Receiver 1 → input 2 through receiver 6 → input 7 |
-| 8–10 | Spare SDI | Manual sources, alternative receiver mappings or policy outputs |
+| 8–9 | Spare SDI | Manual sources or alternative receiver mappings |
+| 10 | External multiview SDI return | W6CX takes this when at least two receivers qualify |
+
+**[W6CX first take, idle ID and OUT1 watchdog](docs/w6cx.md)** is the default
+for fresh configurations. Existing setups: select W6CX under Setup → Multiple-lock
+policy. All hosts can run the Ethernet video sequence. Only the standalone
+Waveshare can arm OUT1, separately from video-only automation.
 
 In ATEM Software Control, select **Settings → Sources → Input 1 → HDMI**.
 Input 1 shares its HDMI and SDI connectors. Set every feed, including the Pi,
@@ -84,7 +90,7 @@ Blackmagic labels the published pinout for PTZ.
 
 - Six independently enabled, named alarm channels mapped to distinct SDI inputs 2–10.
 - Separate acquisition and loss qualification timers to filter alarm chatter.
-- Three selectable policies for multiple locked receivers: rotation, priority,
+- Four multiple-lock policies: W6CX immediate multiview, rotation, priority,
   or a designated source after a continuous multiple-lock delay.
 - Configurable no-lock fallback: ATEM Black or any input 1–10, including the Pi.
 - Program/Preview selection, Cut, Auto transition, and Fade to black from the web

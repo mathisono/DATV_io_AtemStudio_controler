@@ -13,11 +13,13 @@
   const cards = [];
   const mappings = [];
   const policyText = {
+    w6cx: 'First lock: fade DSK 1 on, take Program, then fade off after 5 s. Two or more locks: take SDI 10. Last lock lost: hold 10 s, then fallback. Play MP2 at 1:10; release armed OUT1 at 4:10.',
     round_robin: 'Rotate between qualified, enabled inputs. The interval starts when more than one input is qualified.',
     priority: 'Select the qualified, enabled input with the lowest priority number. The interval is not used.',
     conflict: 'If two or more inputs remain qualified for the full delay, take the selected source. A single remaining qualified input resumes normal selection.'
   };
   const automaticReasonText = {
+    multiview: 'Multiple receivers qualified · SDI 10 multiview return.',
     manual: 'Automatic routing is paused. Resume auto when ready.',
     single_lock: 'Following the one receiver with a qualified GPI input.',
     round_robin: 'Multiple GPI inputs are qualified. Rotating through their mapped sources.',
@@ -79,6 +81,8 @@
     if (source == null) return 'Waiting for the switcher';
     if (source === 0) return 'Internal black source';
     if (source === 1) return 'Raspberry Pi · HDMI';
+    if (source === 3020) return 'Media Player 2 · ID clip';
+    if (source === 10 && state.status?.config?.multiPolicy === 'w6cx') return 'Multiview · SDI 10';
     const mapped = (inputs || []).filter((input) => input.source === source);
     return mapped.length ? mapped.map((input) => input.label || `Receiver ${input.index + 1}`).join(' / ') : `ATEM source ${source}`;
   }
@@ -136,7 +140,27 @@
         (action.startsWith('dsk') && (!key || key.inTransition));
     });
     const usb = usbTransport(status);
-    $('resume-auto').disabled = !canControl || status.mode === 'auto' || usb?.fresh === false;
+    const station = status?.config?.multiPolicy === 'w6cx';
+    $('resume-auto').textContent = station && status.ptt ? 'Video auto only' : 'Resume auto';
+    $('resume-auto').disabled = !canControl || status.mode === 'auto' || usb?.fresh === false ||
+      (station && (direct || !atem.dsk?.[0] || atem.dsk[0].inTransition || !atem.version));
+    const tx = status?.ptt;
+    $('tx-bar').hidden = !station || !tx || ($('view-control').hidden && !tx.armed && !tx.applied && !tx.fault);
+    if (tx) {
+      const known = state.reachable && !tx.fault;
+      $('tx-state').textContent = !known ? 'CHECK OUTPUT' : tx.applied ? 'PTT REQUESTED' : tx.armed ? 'ARMED' : 'DISARMED';
+      $('tx-state').className = 'badge ' + (!known ? 'warning' : tx.applied ? 'on-air' : tx.armed ? 'good' : 'muted');
+      $('tx-level').hidden = tx.armed;
+      $('tx-arm').hidden = tx.armed;
+      $('tx-arm').disabled = !tx.ready || !canControl || !station || !$('tx-level').value;
+      $('tx-level').disabled = !canControl || !tx.ready;
+      $('tx-release').disabled = !canWrite;
+      $('tx-note').textContent = !known ? 'OUT1 state unknown. Check the independent cutoff.' :
+        tx.armed ? 'Output request only, not RF tally. Release also pauses routing.' :
+        tx.ready ? 'Confirm OUT1 polarity and independent cutoff before arming. Video auto only leaves PTT disarmed.' :
+        'For PTT, pause Auto, untie DSK 1 and turn it off, then load a clip in Player 2.';
+    }
+    if (!state.reachable) $('station-sequence').textContent = '';
     $('pause-auto').disabled = !canWrite || status.mode !== 'auto';
     $('settings-fields').disabled = !canWrite || !state.formReady;
     $('save-settings').disabled = !canWrite || !state.dirty;
@@ -216,6 +240,7 @@
     const policy = field('multiPolicy').value;
     $('policy-help').textContent = policyText[policy] || '';
     $('conflict-source-label').hidden = policy !== 'conflict';
+    field('switchIntervalSec').closest('label').hidden = policy === 'w6cx';
     $('interval-help').textContent = policy === 'priority' ? 'Stored for the other policies; ignored by priority selection.' : policy === 'conflict' ? 'Continuous multiple-lock delay. 300 seconds = 5 minutes.' : 'Dwell time between locked inputs. 300 seconds = 5 minutes.';
     field('wifiPassword').disabled = state.status?.capabilities?.osNetworking === true || state.status?.capabilities?.wiredOnly === true || field('clearWifiPassword').checked;
     if (field('clearWifiPassword').checked) field('wifiPassword').value = '';
@@ -358,9 +383,14 @@
       ? 'Monitor only: you can edit local settings. Restart without monitor mode to enable switcher controls.'
       : 'Saving settings pauses automatic routing. After checking your settings, return to Control and select Resume auto.';
     const eligible = number(automatic.eligibleCount);
+    const policy = status.config?.multiPolicy;
+    const idle = number(automatic.idleRemainingMs);
+    $('station-sequence').textContent = policy === 'w6cx' && status.atem?.transport === 'RS-422' ?
+      'W6CX requires Ethernet control.' : [automatic.id, idle > 240000 ? 'Holding picture · ' + duration(idle - 240000) :
+      idle > 180000 ? 'Fallback · MP2 in ' + duration(idle - 180000) : automatic.idle,
+      idle > 0 ? (status.ptt?.armed ? 'PTT release in ' : 'Idle ends in ') + duration(idle) : ''].filter(Boolean).join(' · ');
     $('eligible-count').textContent = `${eligible} eligible ${eligible === 1 ? 'input' : 'inputs'}`;
     const remaining = number(automatic.remainingMs);
-    const policy = status.config?.multiPolicy;
     $('policy-timer').hidden = !isAuto || eligible < 2 || remaining <= 0 || policy === 'priority';
     $('policy-timer').textContent = `${policy === 'conflict' ? 'Multiple-lock delay' : 'Rotation in'} ${duration(remaining)}`;
     $('ftb-button').setAttribute('aria-pressed', String(Boolean(atem.fadeToBlack)));
@@ -450,6 +480,7 @@
     if (adminPassword && adminPassword.length < 12) throw new Error('A new administrator password must contain at least 12 characters.');
     if (mappings.some((mapping) => !mapping.querySelector('.map-label').value.trim())) throw new Error('Give each receiver a label before saving.');
     const enabledSources = mappings.filter((mapping) => mapping.querySelector('.map-enabled').checked).map((mapping) => mapping.querySelector('.map-source').value);
+    if (field('multiPolicy').value === 'w6cx' && enabledSources.includes('10')) throw new Error('W6CX reserves SDI 10 for the multiview return.');
     if (new Set(enabledSources).size !== enabledSources.length) throw new Error('Enabled receivers must map to different ATEM inputs.');
     return {
       atemIp, hostname: field('hostname').value.trim(), wifiSsid: field('wifiSsid').value,
@@ -467,6 +498,14 @@
   }
 
   document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => chooseTab(button.dataset.tab)));
+  $('tx-level').addEventListener('change', updateAvailability);
+  $('tx-arm').addEventListener('click', () => {
+    const level = $('tx-level').value;
+    if (!level || !window.confirm('Arm transmitter OUT1 (P0 active ' + level + ')? Confirm the tested output level and independent cutoff. A qualified receiver can key immediately.')) return;
+    $('tx-level').value = '';
+    mutate('/api/ptt', {action:'arm', activeHigh:level === 'high', verified:true}, 'Arming requested.');
+  });
+  $('tx-release').addEventListener('click', () => mutate('/api/ptt', {action:'release'}, 'Release requested.'));
   $('manual-source').addEventListener('change', updateAvailability);
   $('dismiss-notification').addEventListener('click', () => { $('notification').hidden = true; });
   $('reload-dashboard').addEventListener('click', () => window.location.reload());

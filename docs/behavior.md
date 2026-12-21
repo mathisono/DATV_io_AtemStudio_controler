@@ -28,7 +28,13 @@ pending change. During the release delay a receiver still counts as qualified.
 These are software timing targets; network/web handling and the ESP32 scheduler
 can add latency. This is not a hard real-time video-loss detector.
 
-## One or no qualified lock
+## W6CX (new installation default)
+
+Follow the [W6CX sequence and timing](w6cx.md). It adds a first-take ID,
+reserves SDI 10, and delays fallback after the last qualified lock. It
+requires Ethernet. The original three policies below remain selectable.
+
+## One or no qualified lock (original policies)
 
 With exactly one qualified receiver, select its mapped input immediately after
 qualification. With none, select the configured fallback. The initial fallback
@@ -49,7 +55,7 @@ feedback, transport availability, and completion of a reported transition.
 The first selected receiver is the one with the lowest configured priority
 number; ties use physical alarm-channel order.
 
-### Rotate locked inputs (default)
+### Rotate locked inputs
 
 When the count first reaches two or more, begin a full dwell interval, initially
 300 seconds. Keep the currently selected qualified receiver for that interval,

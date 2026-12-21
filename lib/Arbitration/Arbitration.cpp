@@ -106,6 +106,11 @@ void Arbitration::evaluate(uint32_t now) {
     conflictActive_ = false;
     return;
   }
+  if (config_.policy == MultiPolicy::W6cx) {
+    selection_.source = kMultiviewSource;
+    selection_.reason = "multiview";
+    return;
+  }
   if (!competing_) {
     competing_ = true;
     conflictActive_ = false;

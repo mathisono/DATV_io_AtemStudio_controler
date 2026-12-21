@@ -55,3 +55,9 @@
   .studio-row {grid-template-columns:1fr auto;gap:7px 10px}
   .studio-row label {grid-column:1/-1;display:flex;justify-content:space-between}
 }
+
+#tx-bar {margin-bottom:16px;flex-wrap:wrap}
+#tx-bar .mode-actions {flex-wrap:wrap;align-items:center}
+#tx-level {width:auto;margin:0;max-width:100%}
+#tx-note {max-width:580px}
+#station-sequence {color:var(--accent)}

@@ -19,7 +19,7 @@ def defaults():
         "adminPassword": secrets.token_urlsafe(18),
         "serialDevice": "/dev/serial/by-id/REPLACE_WITH_ONBOARD_ARDUINO",
         "acquireMs": 1000, "releaseMs": 2000, "switchIntervalSec": 300,
-        "multiPolicy": "round_robin", "conflictSource": 0, "fallbackSource": 0,
+        "multiPolicy": "w6cx", "conflictSource": 0, "fallbackSource": 0,
         "respectExternalControl": True,
         "inputs": [{"label": f"Receiver {i+1}", "enabled": True, "activeHigh": False,
                     "source": i + FIRST_RECEIVER_SOURCE, "priority": i+1} for i in range(RECEIVER_COUNT)]}
@@ -61,7 +61,7 @@ def validate(value, previous=None):
         result[key] = integer(value.get(key), lo, hi, key)
     for key in ("conflictSource", "fallbackSource"):
         result[key] = source(value.get(key), key)
-    if value.get("multiPolicy") not in ("round_robin", "priority", "conflict"):
+    if value.get("multiPolicy") not in ("round_robin", "priority", "conflict", "w6cx"):
         raise ValueError("Unknown multiple-lock policy")
     result["multiPolicy"] = value["multiPolicy"]
     if type(value.get("respectExternalControl")) is not bool:
@@ -83,6 +83,8 @@ def validate(value, previous=None):
                 raise ValueError(f"{key} must be boolean")
             entry[key] = item[key]
         if entry["enabled"]:
+            if result["multiPolicy"] == "w6cx" and entry["source"] == 10:
+                raise ValueError("W6CX reserves SDI 10 for the multiview return")
             if entry["source"] in used:
                 raise ValueError("Enabled receivers must map to different ATEM inputs")
             used.add(entry["source"])

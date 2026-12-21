@@ -50,7 +50,7 @@ Ethernet; in direct mode explicitly enable `--dsk2-ethernet`. The controller
 rejects generic `cut`, `auto` and `ftb` in direct mode.
 
 Use ATEM input numbers, not receiver numbers: 1 is Raspberry Pi HDMI,
-2–7 are the six receivers by default, and 8–10 are spare SDI inputs.
+2–7 are the receivers, 8–9 are spares and 10 is the W6CX multiview return.
 `cut`, `auto`, and `ftb` do not take a source. All actions except `preview` pause
 automatic routing. `auto` means the ATEM's configured transition; it does not
 enable this controller's automatic routing. Use `/api/mode` for that.
@@ -71,6 +71,19 @@ This routes Program to AUX 2. See the [control names, units and limits](producti
 invalid arguments, 409 indicates unavailable feedback, pending work or a mode
 interlock. An accepted change pauses automation; no action is queued for later.
 
+## W6CX
+
+See the [sequence, arming prerequisites and off-air checks](w6cx.md).
+`automatic.id` and `automatic.idle` describe the current step. After losing
+the last qualified input, `idleRemainingMs` counts down from 250000,
+including the 10-second hold. Zero means no idle sequence.
+
+Only standalone Waveshare exposes `ptt` (`ready`, `armed`, `applied` and
+`fault`) and authenticated `POST /api/ptt`. Supply `action` = `arm` with
+boolean `activeHigh` (verified expander P0 level) and `verified` = true to
+start Auto with OUT1 supervision. `action` = `release` stops both. Applied
+means an output request, not RF feedback. `/api/mode` cannot arm PTT.
+
 ## Configuration
 
 Start with the `config` object returned by status, edit it, and send the complete
@@ -86,7 +99,7 @@ object. Ordinary configuration writes do not return stored passwords.
 | `adminPassword` | Optional new 12–63 character password; blank/omitted preserves the current one |
 | `acquireMs`, `releaseMs` | Integers, 0–60,000 |
 | `switchIntervalSec` | Integer, 1–86,400 |
-| `multiPolicy` | `round_robin`, `priority`, or `conflict` |
+| `multiPolicy` | `w6cx` (Ethernet; SDI 10 reserved), `round_robin`, `priority` or `conflict` |
 | `conflictSource`, `fallbackSource` | Integers, 0–10 (Black, Pi or SDI) |
 | `respectExternalControl` | Boolean |
 | `inputs` | Exactly six objects, in physical alarm-channel order |

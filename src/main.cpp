@@ -4,6 +4,7 @@
 #if defined(DATV_BOARD_S3_W5500)
 #include <SPI.h>
 #include "S3Role.h"
+#include "StationOutput.h"
 #include "UsbContacts.h"
 #endif
 #include <ESPmDNS.h>
@@ -20,6 +21,8 @@
 
 namespace {
 #if defined(DATV_BOARD_S3_W5500)
+StationOutput out1;
+bool txSession = false;
 bool usbInputsOnly = true;
 datv::UsbContacts usbContacts;
 constexpr bool wiredOnly = true;
@@ -61,7 +64,15 @@ IPAddress uplinkIP() { return ethernetReady() ? ETH.localIP() : WiFi.localIP(); 
 
 void beginAtem();
 
+void releaseTx() {
+#if defined(DATV_BOARD_S3_W5500)
+  txSession = false;
+  out1.stop();
+#endif
+}
+
 bool pauseAutomatic(const String& why) {
+  releaseTx();
   const bool abandonUnacked = datv::ProgramCoordinator::mustAbandonOnPause(
       controller.automatic(), atemClient.pendingCommands());
   if (controller.automatic()) logEvent(why);
@@ -163,6 +174,7 @@ datv::ProgramFeedback programFeedback() {
   feedback.generation = state.connectionGeneration;
   feedback.inTransition = state.transitionValid && state.inTransition;
   feedback.inFlight = atemClient.pendingCommands();
+  feedback.readStation(state);
   return feedback;
 }
 
@@ -185,7 +197,7 @@ void observeAtem(uint32_t now) {
 
 void runAutomatic(uint32_t now) {
   if (!controller.automatic()) return;
-  const auto decision = programCoordinator.decide(programFeedback(), controller.selection().source, now);
+  const auto decision = programCoordinator.route(programFeedback(), controller.selection(), settings.arbitration.policy, now);
   if (decision.action == datv::ProgramAction::None) return;
   if (decision.action == datv::ProgramAction::RestartSession) {
     logEvent(decision.reason);
@@ -195,6 +207,14 @@ void runAutomatic(uint32_t now) {
   if (decision.action == datv::ProgramAction::PauseUnconfirmed) {
     ++applicationErrors;
     pauseAutomatic(decision.reason);
+    return;
+  }
+  if (decision.action != datv::ProgramAction::Request) {
+    const bool accepted = decision.action == datv::ProgramAction::FadeId
+        ? atemClient.autoDsk(0)
+        : atemClient.stationClip(decision.action == datv::ProgramAction::PlayClip);
+    if (accepted) { ++acceptedCommands; logEvent(decision.reason); }
+    else { ++applicationErrors; pauseAutomatic("W6CX ID command rejected; automation paused"); }
     return;
   }
   const bool accepted = atemClient.setProgram(decision.source);
@@ -250,6 +270,65 @@ void jsonOk(const char* message) {
   server.send(200, "application/json", body);
 }
 
+#if defined(DATV_BOARD_S3_W5500)
+bool readyForTx() {
+  const auto f = programFeedback();
+  const auto& s = atemClient.state();
+  return settings.arbitration.policy == datv::MultiPolicy::W6cx && !rebootScheduled &&
+      !controller.automatic() && ethernetReady() && f.synchronized && f.valid &&
+      f.keyValid && !f.keyMoving && !f.keyOn && !f.inTransition && !f.inFlight &&
+      s.dsk[0].tieValid && !s.dsk[0].tied && f.clipReady &&
+      millis() - s.lastRxMs < 1000 && millis() - lastInputPoll < 100;
+}
+
+void pttAction() {
+  DynamicJsonDocument doc(256);
+  if (!writeRequest(doc)) return;
+  const String action = doc["action"].as<String>();
+  if (action == "release") {
+    pauseAutomatic("Operator requested OUT1 release and paused Auto");
+    jsonOk("Release requested. Check the physical transmitter.");
+    return;
+  }
+  if (action != "arm" || !doc["activeHigh"].is<bool>() || !doc["verified"].is<bool>() ||
+      !doc["verified"].as<bool>()) {
+    jsonError(400, "Select the verified OUT1 active level and confirm the independent cutoff");
+    return;
+  }
+  if (!readyForTx() || !out1.arm(doc["activeHigh"].as<bool>())) {
+    jsonError(409, "Pause Auto; verify Ethernet, W6CX, DSK 1 off and untied, MP2 clip and OUT1");
+    return;
+  }
+  txSession = true;
+  programCoordinator.reset();
+  controller.setAutomatic(true, millis());
+  logEvent("Operator armed W6CX automatic switching with OUT1 PTT");
+  jsonOk("Auto and PTT armed. A qualified receiver requests OUT1.");
+}
+
+void superviseTx() {
+  const auto tx = out1.status();
+  if (tx.guard.fault && txSession) {
+    pauseAutomatic("OUT1 supervision fault; verify physical release before rearming");
+    return;
+  }
+  if (!tx.guard.armed) {
+    if (txSession) logEvent("No lock timeout: OUT1 released; PTT disarmed");
+    txSession = false;
+    return;
+  }
+  const uint32_t now = millis();
+  const auto& s = atemClient.state();
+  if (!controller.automatic() || !ethernetReady() || !atemClient.connected() ||
+      now - s.lastRxMs >= 1000 || now - lastInputPoll >= 100 ||
+      !s.idClipLoaded || !s.idClipValid || !s.dsk[0].valid || s.dsk[0].tied) {
+    pauseAutomatic("W6CX transmitter interlock lost; release OUT1");
+    return;
+  }
+  out1.renew(programCoordinator.requestPtt(), programCoordinator.idleRemaining(now));
+}
+#endif
+
 void sendStatus() {
   if (!authenticate()) return;
   DynamicJsonDocument doc(24576);
@@ -258,6 +337,14 @@ void sendStatus() {
   doc["mode"] = controller.automatic() ? "auto" : "manual";
   doc["board"] = board::name;
   if (wiredOnly) doc["capabilities"]["wiredOnly"] = true;
+#if defined(DATV_BOARD_S3_W5500)
+  auto tx = doc.createNestedObject("ptt");
+  const auto output = out1.status();
+  tx["ready"] = readyForTx() && output.available && !output.applied;
+  tx["armed"] = output.guard.armed;
+  tx["applied"] = output.applied;
+  tx["fault"] = output.guard.fault || !output.available;
+#endif
   auto network = doc.createNestedObject("network");
   network["link"] = uplinkReady();
   network["ip"] = uplinkReady() ? uplinkIP().toString() : String();
@@ -305,8 +392,13 @@ void sendStatus() {
   switcher["retransmissions"] = stats.retransmissions;
   auto automatic = doc.createNestedObject("automatic");
   const auto& selection = controller.selection();
-  if (selection.source == datv::kNoSource) automatic["desiredSource"] = nullptr;
-  else automatic["desiredSource"] = selection.source;
+  const auto desired = settings.arbitration.policy == datv::MultiPolicy::W6cx ?
+      programCoordinator.desiredSource() : selection.source;
+  if (desired == datv::kNoSource) automatic["desiredSource"] = nullptr;
+  else automatic["desiredSource"] = desired;
+  automatic["id"] = programCoordinator.idStatus();
+  automatic["idle"] = programCoordinator.idleStatus();
+  automatic["idleRemainingMs"] = programCoordinator.idleRemaining(millis());
   automatic["reason"] = selection.reason;
   automatic["eligibleCount"] = selection.eligibleCount;
   automatic["remainingMs"] = selection.remainingMs;
@@ -352,6 +444,10 @@ void setMode() {
   if (mode == "auto") {
     if (!atemClient.connected()) { jsonError(409, "Connect to the ATEM and receive feedback before resuming Auto"); return; }
     if (!controller.automatic()) {
+      if (settings.arbitration.policy == datv::MultiPolicy::W6cx &&
+          (!programFeedback().keyValid || programFeedback().keyMoving)) {
+        jsonError(409, "Verify DSK 1 and protocol feedback before arming W6CX"); return;
+      }
       if (atemClient.pendingCommands() > 0) { jsonError(409, "Wait for pending manual commands before resuming Auto"); return; }
       programCoordinator.reset();
       controller.setAutomatic(true, millis());
@@ -379,6 +475,7 @@ void manualAction() {
       jsonError(409, "Not sent: check ATEM feedback, pending commands and slot availability"); return;
     }
     // No older packet was pending. Keep the newly sent manual command alive.
+    releaseTx();
     controller.setAutomatic(false, millis());
     programCoordinator.reset();
     ++acceptedCommands;
@@ -469,6 +566,9 @@ void configureWeb() {
   server.on("/app.js", HTTP_GET, [] { serveAsset("application/javascript", APP_JS_GZ, APP_JS_GZ_LEN); });
   server.on("/api/status", HTTP_GET, sendStatus);
   server.on("/api/mode", HTTP_POST, setMode);
+#if defined(DATV_BOARD_S3_W5500)
+  server.on("/api/ptt", HTTP_POST, pttAction);
+#endif
   server.on("/api/action", HTTP_POST, manualAction);
   server.on("/api/config", HTTP_POST, setConfig);
   server.on("/api/reboot", HTTP_POST, [] {
@@ -487,6 +587,7 @@ void configureWeb() {
 void setup() {
   Serial.begin(115200);
 #if defined(DATV_BOARD_S3_W5500)
+  out1.begin();
   pinMode(board::modeGuard, INPUT_PULLUP);
   pinMode(board::standaloneSelect, INPUT_PULLUP);
   usbInputsOnly = !datv::selectStandalone(board::modeGuard, board::standaloneSelect,
@@ -519,6 +620,7 @@ void setup() {
   // STA supplied entropy for the credentials above. Don't join Wi-Fi, start
   // a fallback AP, or silently switch the ATEM session away from Ethernet.
   WiFi.mode(WIFI_OFF);
+  out1.supervise();
   SPI.begin(board::ethSck, board::ethMiso, board::ethMosi);
   if (!ETH.begin(ETH_PHY_W5500, 1, board::ethCs, board::ethIrq, board::ethReset, SPI)) {
     logEvent("W5500 initialization failed");
@@ -569,6 +671,9 @@ void loop() {
   sampleInputs(now);
   observeAtem(now);
   runAutomatic(now);
+#if defined(DATV_BOARD_S3_W5500)
+  superviseTx();
+#endif
   server.handleClient();
   if (rebootScheduled && static_cast<uint32_t>(millis() - rebootAt) >= 500) ESP.restart();
   delay(1);

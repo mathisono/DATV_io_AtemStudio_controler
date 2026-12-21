@@ -199,6 +199,8 @@ class Controller:
             "atem": self.switcher_status(s),
             "automatic": {"desiredSource": None if s.desired == 65535 else s.desired,
                           "reason": self.native.text(3) if fresh else "Input status unknown; automatic routing is paused.",
+                          "id": self.native.text(4), "idle": self.native.text(5),
+                          "idleRemainingMs": self.native.call("idle_remaining", self.now_ms()),
                           "eligibleCount": s.eligible if fresh else 0, "remainingMs": s.remaining},
             "inputs": [self.input_status(s, i, rule) for i, rule in enumerate(self.config["inputs"])],
             "events": list(self.events), "config": settings.public(self.config)}
@@ -214,6 +216,8 @@ class Controller:
             if body.get("mode") not in ("manual", "auto"):
                 raise ValueError("Mode must be auto or manual")
             if self.remote and body["mode"] == "auto":
+                if self.config["multiPolicy"] == "w6cx":
+                    raise ControlError(409, "W6CX needs ATEM Ethernet for DSK 1 and SDI 10; choose a different policy for RS-422")
                 self._sync_remote()
                 sources = [r["source"] for r in self.config["inputs"] if r["enabled"]]
                 sources.append(self.config["fallbackSource"])
@@ -222,7 +226,7 @@ class Controller:
                 if max(sources) > gvg100.MAX_SOURCE:
                     raise ValueError("Use only inputs 1–8 or Black for RS-422 automatic routing")
             if not self.native.call("mode", body["mode"] == "auto", now):
-                raise ControlError(409, "Fresh receiver inputs and synchronized ATEM feedback with no pending commands are required")
+                raise ControlError(409, "Check receiver and ATEM feedback, pending commands and W6CX DSK 1 readiness")
             self.log(f"Operator selected {body['mode']} mode")
             return {"ok": True, "message": "Automatic routing " + ("resumed" if body["mode"] == "auto" else "paused")}
         if path == "/api/action":

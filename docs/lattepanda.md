@@ -20,7 +20,7 @@ environment. Remove the corresponding command-line flags. Startup rejects
 obsolete settings so a rack cannot silently change input readers. Configure
 the new USB device, check all six routes in monitor-only mode, and re-enable
 any previously unwired receivers only after verifying their contacts.
-The controller no longer drives a PTT request. The independent Arduino
+Mint does not drive PTT. See [standalone Waveshare PTT](w6cx.md). The independent Arduino
 watchdog sketch is for isolated bench work, not receiver input.
 
 | Component | Responsibility |

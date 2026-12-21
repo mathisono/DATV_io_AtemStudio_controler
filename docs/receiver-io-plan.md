@@ -33,8 +33,8 @@ relay 1. Test lock, signal loss, power loss and cable removal separately.
 Check the actual picture on Preview before arming.
 
 The [Arduino permit firmware](../firmware/lattepanda-watchdog) is an
-independent bench target. It does not read receiver contacts. There is no
-PTT request output or keying API in the controller.
+independent bench target. It does not read receiver contacts. Only the standalone
+Waveshare implements [the W6CX OUT1 watchdog](w6cx.md).
 
 ## ESP32-S3 and custom boards
 
@@ -56,5 +56,4 @@ are for classic ESP32 boards. They are not S3 firmware images.
   **USB:** Mint owns ATEM control; ESP32 only answers [Q1/S1 snapshot requests](lattepanda.md#arduino-snapshot-protocol-and-failure-behavior).
   Never take over automatically on USB disconnect.
 - Keep an independent, normally off hardware cutoff. A stalled ESP32 must not
-  maintain both request and permit. PTT stays disabled on the current ESP32
-  builds. Verify any custom hardware against the S3 commissioning steps.
+  maintain both request and permit. OUT1 is a request, not a separate physical cutoff. Verify any custom hardware against the S3 commissioning steps.
