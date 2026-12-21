@@ -80,6 +80,8 @@ int main() {
   assert(step(295001, 1).action == A::PauseUnconfirmed);
 
   TxGuard guard;
+  assert(!TxGuard::staleInputs(48, UINT32_MAX - 50));
+  assert(TxGuard::staleInputs(49, UINT32_MAX - 50));
   guard.renew(0, true, 0);
   assert(!guard.requested);
   guard.arm(UINT32_MAX - 50);
@@ -88,12 +90,29 @@ int main() {
   assert(guard.requested);
   guard.renew(469, true, 0);
   assert(guard.fault && !guard.armed && !guard.requested);
+  guard.stop();
+  assert(guard.fault);
   guard.arm(1000);
+  assert(!guard.fault);
   guard.renew(1010, true, 0);
   guard.renew(1100, true, 150);
   guard.check(1249);
   assert(guard.requested);
   guard.check(1250);
   assert(!guard.requested && !guard.armed && !guard.fault);
+  // Renew the real 4:10 duration across millis() wrap. A qualified return
+  // just before expiry cancels the countdown, but cannot revive an expired arm.
+  for (bool returns : {false, true}) {
+    const uint32_t start = UINT32_MAX - 100000;
+    guard.arm(start);
+    for (uint32_t elapsed = 0; elapsed < 250000; elapsed += 10) {
+      guard.renew(start + elapsed, true, 250000 - elapsed);
+      assert(guard.requested && guard.armed);
+    }
+    if (returns) guard.renew(start + 249999, true, 0);
+    guard.renew(start + 250000, true, 0);
+    assert(guard.armed == returns && guard.requested == returns && !guard.fault);
+    guard.stop();
+  }
   std::puts("PASS: W6CX first take, multiview, loss holds, MP2, idle cutoff and heartbeat");
 }

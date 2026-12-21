@@ -76,6 +76,18 @@
         </div>
         <p class="feedback-note" id="transition-state">Program and Preview above reflect ATEM feedback, not queued commands.</p></section>
 
+      <section class="panel manual-panel" id="bench-panel" aria-labelledby="bench-heading" hidden>
+        <div>
+          <div class="section-title"><h2 id="bench-heading">W6CX bench log</h2><span class="badge muted" id="bench-state">READY</span></div>
+          <p>Keep this tab visible. Record receiver inputs, ATEM feedback and OUT1 status once per dashboard poll for up to 10 minutes. Measure the physical output separately.</p>
+        </div>
+        <div class="manual-actions">
+          <button type="button" class="button" id="bench-toggle" disabled>Start log</button>
+          <button type="button" class="button" id="bench-save" disabled>Save CSV</button>
+        </div>
+        <p class="feedback-note" id="bench-summary">Read-only capture. Save the log before leaving this page.</p>
+      </section>
+
       <section class="panel event-panel" aria-labelledby="events-heading"><div class="section-title"><h2 id="events-heading">Recent activity</h2><span class="quiet">Controller uptime</span></div><ol class="events" id="events"><li class="empty-state">No events received yet.</li></ol></section>
     </section>
 

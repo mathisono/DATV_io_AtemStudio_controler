@@ -271,14 +271,26 @@ void jsonOk(const char* message) {
 }
 
 #if defined(DATV_BOARD_S3_W5500)
-bool readyForTx() {
+// The dashboard and the arm endpoint use the same checks. A previous fault
+// stays visible until the operator explicitly arms after a verified release.
+const char* armBlocker(const StationOutput::Status& output) {
   const auto f = programFeedback();
   const auto& s = atemClient.state();
-  return settings.arbitration.policy == datv::MultiPolicy::W6cx && !rebootScheduled &&
-      !controller.automatic() && ethernetReady() && f.synchronized && f.valid &&
-      f.keyValid && !f.keyMoving && !f.keyOn && !f.inTransition && !f.inFlight &&
-      s.dsk[0].tieValid && !s.dsk[0].tied && f.clipReady &&
-      millis() - s.lastRxMs < 1000 && millis() - lastInputPoll < 100;
+  if (!output.available) return "OUT1 unavailable. Check the independent cutoff and I2C expander.";
+  if (output.guard.armed) return "OUT1 is already armed.";
+  if (!output.canArm()) return "Waiting for P0 input-mode readback. Verify physical release.";
+  if (rebootScheduled) return "Controller restart pending.";
+  if (settings.arbitration.policy != datv::MultiPolicy::W6cx) return "Select the W6CX policy.";
+  if (controller.automatic()) return "Pause video automation before arming PTT.";
+  if (!ethernetReady() || !f.synchronized || !f.valid || millis() - s.lastRxMs >= 1000)
+    return "Waiting for fresh ATEM Program feedback over Ethernet.";
+  if (datv::TxGuard::staleInputs(millis(), lastInputPoll)) return "Receiver input polling is stale.";
+  if (f.inTransition || f.inFlight) return "Wait for ATEM commands and transitions to finish.";
+  if (!f.keyValid || !s.dsk[0].tieValid) return "Waiting for ATEM version and DSK 1 status and tie feedback.";
+  if (s.dsk[0].tied) return "Untie DSK 1 in ATEM Software Control.";
+  if (f.keyMoving || f.keyOn) return "Take DSK 1 off air and wait for the fade to finish.";
+  if (!f.clipReady) return "Select a clip in Media Player 2 and check playback feedback.";
+  return nullptr;
 }
 
 void pttAction() {
@@ -295,8 +307,12 @@ void pttAction() {
     jsonError(400, "Select the verified OUT1 active level and confirm the independent cutoff");
     return;
   }
-  if (!readyForTx() || !out1.arm(doc["activeHigh"].as<bool>())) {
-    jsonError(409, "Pause Auto; verify Ethernet, W6CX, DSK 1 off and untied, MP2 clip and OUT1");
+  if (const char* blocker = armBlocker(out1.status())) {
+    jsonError(409, blocker);
+    return;
+  }
+  if (!out1.arm(doc["activeHigh"].as<bool>())) {
+    jsonError(409, "OUT1 state changed. Verify release before arming.");
     return;
   }
   txSession = true;
@@ -306,26 +322,32 @@ void pttAction() {
   jsonOk("Auto and PTT armed. A qualified receiver requests OUT1.");
 }
 
-void superviseTx() {
+void checkTxSession(uint32_t now) {
+  if (!txSession) return;
+  if (datv::TxGuard::staleInputs(now, lastInputPoll)) {
+    out1.stop(true);
+    pauseAutomatic("Receiver polling stalled; check OUT1 release before rearming");
+    controller.configure(settings.arbitration, now);
+    previousLocks = {};
+    return;
+  }
   const auto tx = out1.status();
-  if (tx.guard.fault && txSession) {
+  if (tx.guard.fault) {
     pauseAutomatic("OUT1 supervision fault; verify physical release before rearming");
     return;
   }
   if (!tx.guard.armed) {
-    if (txSession) logEvent("No lock timeout: OUT1 released; PTT disarmed");
+    logEvent("No lock timeout: OUT1 release requested; PTT disarmed");
     txSession = false;
     return;
   }
-  const uint32_t now = millis();
   const auto& s = atemClient.state();
   if (!controller.automatic() || !ethernetReady() || !atemClient.connected() ||
-      now - s.lastRxMs >= 1000 || now - lastInputPoll >= 100 ||
-      !s.idClipLoaded || !s.idClipValid || !s.dsk[0].valid || s.dsk[0].tied) {
+      now - s.lastRxMs >= 1000 || !s.programValid || !s.version ||
+      !s.idClipLoaded || !s.idClipValid || !s.dsk[0].valid || !s.dsk[0].tieValid || s.dsk[0].tied) {
+    out1.stop(true);
     pauseAutomatic("W6CX transmitter interlock lost; release OUT1");
-    return;
   }
-  out1.renew(programCoordinator.requestPtt(), programCoordinator.idleRemaining(now));
 }
 #endif
 
@@ -340,9 +362,12 @@ void sendStatus() {
 #if defined(DATV_BOARD_S3_W5500)
   auto tx = doc.createNestedObject("ptt");
   const auto output = out1.status();
-  tx["ready"] = readyForTx() && output.available && !output.applied;
+  const char* blocker = armBlocker(output);
+  tx["ready"] = !blocker;
+  tx["blockedBy"] = blocker ? blocker : "";
   tx["armed"] = output.guard.armed;
   tx["applied"] = output.applied;
+  tx["released"] = output.released;
   tx["fault"] = output.guard.fault || !output.available;
 #endif
   auto network = doc.createNestedObject("network");
@@ -592,6 +617,8 @@ void setup() {
   pinMode(board::standaloneSelect, INPUT_PULLUP);
   usbInputsOnly = !datv::selectStandalone(board::modeGuard, board::standaloneSelect,
       [](uint8_t pin) { return digitalRead(pin) == HIGH; }, [](unsigned ms) { delay(ms); });
+  // USB mode has no arming path. If boot release failed, keep retrying it.
+  if (!usbInputsOnly || !out1.status().released) out1.supervise();
   if (usbInputsOnly) {
     configureInputPins();
     return;  // No network, settings, dashboard, credentials or ATEM in USB mode.
@@ -620,7 +647,6 @@ void setup() {
   // STA supplied entropy for the credentials above. Don't join Wi-Fi, start
   // a fallback AP, or silently switch the ATEM session away from Ethernet.
   WiFi.mode(WIFI_OFF);
-  out1.supervise();
   SPI.begin(board::ethSck, board::ethMiso, board::ethMosi);
   if (!ETH.begin(ETH_PHY_W5500, 1, board::ethCs, board::ethIrq, board::ethReset, SPI)) {
     logEvent("W5500 initialization failed");
@@ -668,11 +694,19 @@ void loop() {
 #endif
   maintainNetwork(now);
   atemClient.tick();
-  sampleInputs(now);
-  observeAtem(now);
-  runAutomatic(now);
+  const uint32_t sampleAt = millis();
 #if defined(DATV_BOARD_S3_W5500)
-  superviseTx();
+  // Check the *previous* poll before sampleInputs overwrites its timestamp.
+  checkTxSession(sampleAt);
+#endif
+  sampleInputs(sampleAt);
+  observeAtem(sampleAt);
+  runAutomatic(sampleAt);
+#if defined(DATV_BOARD_S3_W5500)
+  if (txSession) {
+    checkTxSession(millis());
+    if (txSession) out1.renew(sampleAt, programCoordinator.requestPtt(), programCoordinator.idleRemaining(sampleAt));
+  }
 #endif
   server.handleClient();
   if (rebootScheduled && static_cast<uint32_t>(millis() - rebootAt) >= 500) ESP.restart();

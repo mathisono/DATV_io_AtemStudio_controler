@@ -54,6 +54,43 @@ A missing clip or unconfirmed cue/play pauses Auto rather than taking an
 unverified player. On manual takeover or a fault, inspect the actual key
 and player before resuming: the controller does not undo a panel's settings.
 
+## Record an off-air run
+
+**Disconnect transmitter PTT and isolate Program from the on-air path.**
+Run the sequence first with **Video auto only** or **Resume auto**. For a
+second run using the standalone S3 and a test load, complete the
+[OUT1 checks](#out1-bench-procedure) before arming. Start with all six inputs
+unqualified. Use the measured acquire and release settings.
+
+1. Open **Control → W6CX bench log** below the manual controls. Select
+   **Start log** and leave this browser tab visible. Logging sends no commands.
+2. Exercise the inputs below. Use the actual Program monitor and time the
+   physical test load independently. Record the firmware commit, board revision,
+   ATEM firmware, clip loop setting and the configured fallback with each run.
+3. Select **Stop log → Save CSV** before reloading or leaving the page. Capture
+   stops at ten minutes or 1,000 rows. The log lives only in this tab.
+
+| Test | Expected observation | Measured time / result |
+| --- | --- | --- |
+| Boot with no lock | Auto paused, load off. Enabling video alone never keys OUT1. | |
+| IN1 alone | DSK 1 on before SDI 2. Fade off five seconds after Program confirmation. | |
+| Add IN2, then remove IN1 | SDI 10, then SDI 3. No repeated opening ID. | |
+| Remove IN2 | Begin timing when the last qualified bit clears. Keep the last picture. | |
+| 0:10 | Fallback on Program. Armed load stays on. | |
+| 1:10 | Cue and start MP2. Program becomes 3020 after playback feedback. | |
+| 4:10 | Armed load off, PTT disarmed. Check fallback and MP2 stop. | |
+| Repeat with a return at 0:05 | Cancel idle and follow the qualified input without another ID. | |
+| Repeat with a return during a looping clip | Fade the ID on, take the qualified route, then stop MP2. | |
+| Release, Pause, network loss and reset, one per run | Verify physical release and no automatic rearm. | |
+
+The CSV records roughly one sample per second. A brief fade or fault can fall
+between polls. Use `elapsed_ms` for browser time and `uptime_ms` for the
+controller clock. During idle, `250000 - idle_left_ms` gives the elapsed
+idle time while `idle_left_ms` is positive. A zero value means the timer is
+inactive. Boolean values are 1 or 0. Empty cells mean unavailable, including
+PTT on video-only platforms. Rows marked `offline` or `hidden` flag a gap.
+The log omits addresses, credentials, tokens, free text and receiver labels.
+
 ## OUT1 bench procedure
 
 1. Disconnect the transmitter. Use an isolated test load and **independent
@@ -74,8 +111,15 @@ and player before resuming: the controller does not undo a panel's settings.
    controller loop, I²C failure and power cycling with the transmitter isolated.
    Require physical release and fresh manual arming after a fault.
 
+**RELEASING** means the task has yet to confirm P0 input mode. **CHECK OUTPUT**
+requires a physical check. If the I²C bus recovers, the task retries release
+without re-keying. A previous supervision fault stays visible through Pause
+and Release. Verify the output and cutoff before selecting polarity and
+explicitly arming again. The dashboard shows the first condition blocking arm.
+
 A separate task checks the switching loop's 500 ms lease and the idle deadline
-every 20 ms. Feedback gaps, lost Ethernet, stale input polling, configuration,
+on a nominal 20 ms cycle. The main loop checks for a gap of 100 ms or more
+before replacing the previous GPIO timestamp. Feedback gaps, lost Ethernet, stale input polling, configuration,
 manual on-air commands and Pause cancel the request. This is software supervision
 on the same processor, not an independent interlock. An I²C failure, stuck
 output or whole-board hang can leave a latched output active. Verify the

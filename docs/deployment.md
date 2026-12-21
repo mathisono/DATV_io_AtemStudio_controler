@@ -77,7 +77,7 @@ The control page uses HTTP Basic authentication and a token on write requests. U
 
 **Automation starts disarmed after every boot.** First verify the connection and configuration; explicitly choose **Resume Auto** only when the installation is ready.
 
-For each enabled alarm, set its name, associated ATEM input and electrical polarity. Alarms 1–6 default to SDI 2–7. Each enabled alarm must map to a distinct SDI input in 2–10. Disable unused alarm channels. Saving settings pauses automation and restarts input qualification; review the resulting lock indications before resuming.
+For each enabled alarm, set its name, associated ATEM input and electrical polarity. Alarms 1–6 default to SDI 2–7. Map enabled alarms to distinct SDI inputs 2–9 in W6CX or 2–10 in other policies. Disable unused alarm channels. Saving settings pauses automation and restarts input qualification; review the resulting lock indications before resuming.
 
 Set **input 1 to HDMI** in ATEM Software Control for the Raspberry Pi. Set the switcher, Pi and ProViews to **1080i59.94**. Review the [input map and upgrade notes](../README.md#atem-input-map), especially custom fallback and conflict sources.
 
@@ -87,12 +87,14 @@ Configure these timing and arbitration options deliberately:
 | --- | --- |
 | Lock acquisition | A HIGH/LOW level must represent lock continuously for 1,000 ms by default before qualifying |
 | Lock loss | A loss must persist for 2,000 ms by default before removing that source |
-| Multiple locked receivers | Default policy rotates among currently locked sources |
-| Rotation interval | 300 seconds (five minutes) by default |
-| Other multiple-lock choices | Priority selection, or a configured fixed conflict source after multiple locks persist for the selected interval |
-| No-lock behavior | The configured fallback source, initially ATEM Black (source 0); select and verify it before arming |
+| Multiple locked receivers | New installations use [W6CX](w6cx.md) and take external multiview on SDI 10 after qualification |
+| Rotation interval | 300 seconds only when rotation is selected |
+| Other multiple-lock choices | Rotation, priority selection, or a configured fixed conflict source after multiple locks persist for the selected interval |
+| No-lock behavior | W6CX holds the last picture for 10 seconds after qualified loss, then takes fallback (initially Black) and starts MP2 at 1:10 |
 
-The default five-minute setting is a **dwell time for rotation while multiple receivers remain locked**, starting when the controller first sees multiple qualified locks. It is not a five-minute video recording buffer, and it does not keep an unlocked receiver eligible for selection. Choose the fixed conflict-source option if multiple receptions that persist for the selected interval should send a particular source, such as a slate or another prepared feed, to Program. That policy returns to the remaining receiver when only one is locked. Priority mode selects the locked channel with the lowest priority number; equal priorities are resolved by alarm-channel order.
+For W6CX, prepare DSK 1, the multiview return and Media Player 2 before
+enabling automation. Follow the [off-air checkout](w6cx.md#record-an-off-air-run).
+For the three other policies, see [rotation, priority and overlap timing](behavior.md).
 
 ## 6. Commission the complete path
 
@@ -101,10 +103,10 @@ Perform these checks with the ATEM's Program output off air or connected to a te
 1. **Confirm manual control.** With automation disarmed, use **M/E 1 source** to Preview and Take the Pi on 1, receivers on 2–7 and a test feed on 10. Compare the page's returned Program state with the ATEM's actual Program output. A command being sent is not the same as receiving state confirmation.
 2. **Prove alarm meaning and polarity.** On each ProView, compare normal reception, RF loss, decoder failure with RF still locked, boot, receiver power-off and unplugged alarm cable while watching raw/interpreted input status. Each unhealthy case must become ineligible. Do not assume NC means healthy or that merely changing polarity fixes indistinguishable relay states. Current firmware reads GPIO only and has no ProView SNMP/XML or network-freshness check. Complete the receiver review's truth table and resolve any ambiguous states before arming.
 3. **Prove the mapping.** Enable one receiver at a time, arm automation and verify that its actual associated video appears on Program after the acquisition interval. Repeat for all six inputs.
-4. **Test overlap.** Lock two receivers together and verify the chosen multiple-lock policy. For a quick bench test, temporarily shorten the dwell interval; restore it to 300 seconds afterward. Repeat with a third receiver and with the current source losing lock.
+4. **Test overlap.** Lock two receivers together and verify the chosen multiple-lock policy. W6CX should select SDI 10 without a dwell. If testing rotation, temporarily shorten its dwell and restore the installation setting afterward. Repeat with a third receiver and with the current source losing lock.
 5. **Test short disturbances.** Brief alarm chatter should be filtered by the acquire/release timers. An actual sustained loss must eventually remove that source and produce the configured remaining-source or fallback behavior.
 6. **Test manual operation.** Pause automation, use the web controls, and explicitly resume. Manual Program, CUT, AUTO-transition and fade-to-black actions also pause automation; changing Preview alone leaves automation active. If old automatic commands are still awaiting acknowledgement, the controller resets its ATEM session to stop their retries. Wait for fresh feedback and repeat the manual action if the page reports that reconnection is required. Already delivered datagrams cannot be retracted. Confirm the intended source when resuming before making the Program feed live.
-7. **Test reconnection.** Disconnect and restore the controller's Ethernet. The page must report the connection loss and recover ATEM state after reconnecting. Verify that the live source decision reflects current lock inputs rather than stale queued selections.
+7. **Test reconnection.** Disconnect and restore the controller's Ethernet. The page must report the connection loss and recover ATEM state after reconnecting. W6CX should stay paused until you resume it. Verify that the decision uses current lock inputs after recovery.
 8. **Test a restart.** Power-cycle the controller. Settings should survive, but automation must remain disarmed until Resume Auto is selected. Include this deliberate operator step in station startup procedures.
 
 The controller reacts to the receiver's alarm; it does not verify the picture content. Confirm that all receiver video outputs are accepted by the ATEM at the selected standard. Also verify the Pi’s actual HDMI format. Frame synchronization does not correct a mismatched video standard. See [video compatibility](../README.md#video-compatibility).

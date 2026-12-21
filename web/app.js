@@ -145,20 +145,26 @@
     $('resume-auto').disabled = !canControl || status.mode === 'auto' || usb?.fresh === false ||
       (station && (direct || !atem.dsk?.[0] || atem.dsk[0].inTransition || !atem.version));
     const tx = status?.ptt;
-    $('tx-bar').hidden = !station || !tx || ($('view-control').hidden && !tx.armed && !tx.applied && !tx.fault);
+    const releasing = tx && !tx.armed && (tx.released === false || tx.applied);
+    $('tx-bar').hidden = !tx || ((!station || $('view-control').hidden) && !tx.armed && !releasing && !tx.fault);
     if (tx) {
-      const known = state.reachable && !tx.fault;
-      $('tx-state').textContent = !known ? 'CHECK OUTPUT' : tx.applied ? 'PTT REQUESTED' : tx.armed ? 'ARMED' : 'DISARMED';
-      $('tx-state').className = 'badge ' + (!known ? 'warning' : tx.applied ? 'on-air' : tx.armed ? 'good' : 'muted');
-      $('tx-level').hidden = tx.armed;
-      $('tx-arm').hidden = tx.armed;
-      $('tx-arm').disabled = !tx.ready || !canControl || !station || !$('tx-level').value;
-      $('tx-level').disabled = !canControl || !tx.ready;
+      const warning = !state.reachable || tx.fault;
+      $('tx-state').textContent = warning ? 'CHECK OUTPUT' : releasing ? 'RELEASING' :
+        tx.applied ? 'PTT REQUESTED' : tx.armed ? 'ARMED' : 'DISARMED';
+      $('tx-state').className = 'badge ' + (warning || releasing ? 'warning' : tx.applied ? 'on-air' : tx.armed ? 'good' : 'muted');
+      $('tx-level').hidden = $('tx-arm').hidden = !station || tx.armed;
+      const ready = canControl && station && tx.ready && !releasing && !tx.armed;
+      if (!state.reachable || !tx.ready || tx.armed || releasing) $('tx-level').value = '';
+      $('tx-arm').disabled = !ready || !$('tx-level').value;
+      $('tx-level').disabled = !ready;
       $('tx-release').disabled = !canWrite;
-      $('tx-note').textContent = !known ? 'OUT1 state unknown. Check the independent cutoff.' :
-        tx.armed ? 'Output request only, not RF tally. Release also pauses routing.' :
+      $('tx-note').textContent = !state.reachable ? 'OUT1 state unknown. Check the independent cutoff.' :
+        tx.fault && !tx.released ? 'Release unconfirmed. Check the independent cutoff and physical output.' :
+        tx.fault ? 'Previous fault. Verify physical release and cutoff before rearming. ' + (tx.blockedBy || '') :
+        releasing ? 'Waiting for P0 input-mode readback. Verify physical release.' :
+        tx.armed ? 'Verify the physical output separately. Release also pauses routing.' :
         tx.ready ? 'Confirm OUT1 polarity and independent cutoff before arming. Video auto only leaves PTT disarmed.' :
-        'For PTT, pause Auto, untie DSK 1 and turn it off, then load a clip in Player 2.';
+        tx.blockedBy || 'Pause Auto, untie DSK 1 and turn it off, then load a clip in Player 2.';
     }
     if (!state.reachable) $('station-sequence').textContent = '';
     $('pause-auto').disabled = !canWrite || status.mode !== 'auto';
@@ -192,7 +198,85 @@
     return status?.esp32s3 || status?.arduino;
   }
 
+  // Record only the ordinary dashboard polls. Never store a status object,
+  // credentials, arbitrary strings, network addresses or CSRF tokens in a log.
+  const bench = { running: false, start: 0, rows: [], gaps: 0, timer: null, saved: 0 };
+  const benchColumns = [
+    'utc', 'elapsed_ms', 'sample', 'uptime_ms', 'auto', 'atem_connected',
+    'program', 'preview', 'dsk1_on', 'dsk1_moving', 'mp2_playing', 'desired',
+    'idle_left_ms', 'ptt_armed', 'ptt_applied', 'p0_released', 'ptt_fault',
+    ...['high', 'qualified'].flatMap(name => cards.map((_, i) => 'in' + (i + 1) + '_' + name))
+  ];
+
+  function renderBench() {
+    const station = state.status?.config?.multiPolicy === 'w6cx';
+    const count = bench.rows.length;
+    $('bench-panel').hidden = !station && !bench.running && !count;
+    $('bench-toggle').disabled = !bench.running && (!station || !state.reachable);
+    $('bench-toggle').textContent = bench.running ? 'Stop log' : 'Start log';
+    $('bench-save').disabled = !count;
+    $('bench-state').textContent = bench.running ? 'RECORDING' : count ? 'STOPPED' : 'READY';
+    $('bench-state').className = 'badge ' + (bench.running ? 'good' : 'muted');
+    $('bench-summary').textContent = count || bench.running ?
+      count + ' rows · ' + bench.gaps + ' gaps · ' + (bench.running ?
+        duration(600000 - (performance.now() - bench.start)) + ' left' : 'Save CSV before leaving this page.') :
+      'Read-only capture. Save the log before leaving this page.';
+  }
+
+  function stopBench() {
+    bench.running = false;
+    window.clearTimeout(bench.timer);
+    renderBench();
+  }
+
+  function recordBench(status, sample) {
+    if (!bench.running) return;
+    const elapsed = Math.round(performance.now() - bench.start);
+    if (elapsed >= 600000) return stopBench();
+    const atem = status?.atem;
+    const feedback = atem?.connected ? atem : null;
+    const key = feedback?.dsk?.[0];
+    const tx = status?.ptt;
+    const fields = [status?.uptimeMs, status ? status.mode === 'auto' : null, atem?.connected,
+      feedback?.program, feedback?.preview, key?.onAir, key?.inTransition, feedback?.production?.playing?.[1],
+      status?.automatic?.desiredSource, status?.automatic?.idleRemainingMs,
+      tx?.armed, tx?.applied, tx?.released, tx?.fault,
+      ...['rawHigh', 'locked'].flatMap(name => cards.map((_, i) => {
+        const input = status?.inputs?.[i];
+        return input?.known === false ? null : input?.[name];
+      }))];
+    const numeric = fields.map(value => typeof value === 'boolean' ? Number(value) :
+      Number.isSafeInteger(value) ? value : '');
+    if (!status) bench.gaps++;
+    bench.rows.push([new Date().toISOString(), elapsed, sample, ...numeric].join(','));
+    if (bench.rows.length >= 1000) stopBench();
+    else renderBench();
+  }
+
+  $('bench-toggle').addEventListener('click', () => {
+    if (bench.running) return stopBench();
+    if (bench.saved < bench.rows.length && !window.confirm('Discard the unsaved log and start a new capture?')) return;
+    bench.rows = [];
+    bench.gaps = bench.saved = 0;
+    bench.running = true;
+    bench.start = performance.now();
+    bench.timer = window.setTimeout(stopBench, 600000);
+    renderBench();
+  });
+  $('bench-save').addEventListener('click', () => {
+    const csv = [benchColumns.join(','), ...bench.rows, ''].join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+    link.download = 'W6CX-bench-' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') + 'Z.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    bench.saved = bench.rows.length;
+  });
+
   function updateConnection() {
+    renderBench();
     const status = state.status;
     setLight('controller-light', state.reachable);
     if (!state.reachable) {
@@ -372,7 +456,7 @@
     const automatic = status.automatic || {};
     const isAuto = status.mode === 'auto';
     const monitorOnly = status.capabilities?.monitorOnly === true;
-    $('mode-badge').textContent = monitorOnly ? 'MONITOR ONLY' : isAuto ? 'ARMED' : 'PAUSED';
+    $('mode-badge').textContent = monitorOnly ? 'MONITOR ONLY' : isAuto ? (status.ptt ? 'VIDEO AUTO' : 'ARMED') : 'PAUSED';
     $('mode-badge').className = `badge ${isAuto ? 'good' : 'warning'}`;
     const reason = Object.hasOwn(automaticReasonText, automatic.reason)
       ? automaticReasonText[automatic.reason] : automatic.reason;
@@ -385,6 +469,9 @@
     const eligible = number(automatic.eligibleCount);
     const policy = status.config?.multiPolicy;
     const idle = number(automatic.idleRemainingMs);
+    if (isAuto && !monitorOnly && policy === 'w6cx' && idle > 0) {
+      $('automation-reason').textContent = 'No receiver is qualified. A new qualified lock cancels the idle sequence.';
+    }
     $('station-sequence').textContent = policy === 'w6cx' && status.atem?.transport === 'RS-422' ?
       'W6CX requires Ethernet control.' : [automatic.id, idle > 240000 ? 'Holding picture · ' + duration(idle - 240000) :
       idle > 180000 ? 'Fallback · MP2 in ' + duration(idle - 180000) : automatic.idle,
@@ -439,10 +526,12 @@
       state.status = status;
       state.reachable = true;
       renderStatus(status);
+      if (!document.hidden) recordBench(status, 'ok');
     } catch (error) {
       if (state.reauthRequired) return;
       state.reachable = false;
       updateConnection();
+      if (!document.hidden) recordBench(null, 'offline');
       if (String(error.message).includes('Sign-in')) {
         state.reauthRequired = true;
         $('connection-alert-text').textContent = error.message;
@@ -501,7 +590,8 @@
   $('tx-level').addEventListener('change', updateAvailability);
   $('tx-arm').addEventListener('click', () => {
     const level = $('tx-level').value;
-    if (!level || !window.confirm('Arm transmitter OUT1 (P0 active ' + level + ')? Confirm the tested output level and independent cutoff. A qualified receiver can key immediately.')) return;
+    const fault = state.status?.ptt?.fault ? 'Previous fault. Verify OUT1 has physically released. ' : '';
+    if (!level || !window.confirm(fault + 'Arm transmitter OUT1 (P0 active ' + level + ')? Confirm the tested output level and independent cutoff. A qualified receiver can key immediately.')) return;
     $('tx-level').value = '';
     mutate('/api/ptt', {action:'arm', activeHigh:level === 'high', verified:true}, 'Arming requested.');
   });
@@ -550,11 +640,14 @@
     });
   });
   window.addEventListener('beforeunload', (event) => {
-    if (!state.dirty) return;
+    if (!state.dirty && bench.saved === bench.rows.length) return;
     event.preventDefault();
     event.returnValue = '';
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) recordBench(null, 'hidden');
+    else poll();
+  });
   updateAvailability();
   poll();
   window.setInterval(() => { if (!document.hidden) poll(); }, 1000);

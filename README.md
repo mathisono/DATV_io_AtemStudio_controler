@@ -88,7 +88,7 @@ Blackmagic labels the published pinout for PTZ.
 
 ## Included
 
-- Six independently enabled, named alarm channels mapped to distinct SDI inputs 2–10.
+- Six named alarm channels mapped to distinct SDI inputs 2–9 in W6CX or 2–10 in other policies.
 - Separate acquisition and loss qualification timers to filter alarm chatter.
 - Four multiple-lock policies: W6CX immediate multiview, rotation, priority,
   or a designated source after a continuous multiple-lock delay.
@@ -107,20 +107,30 @@ Blackmagic labels the published pinout for PTZ.
 ## Default switching behavior
 
 **Every boot starts with automation paused.** Settings persist; arming does not.
-Inspect the lock indications and ATEM connection, then choose **Resume Auto**.
+Inspect receiver indications and ATEM feedback before enabling automation.
+New installations use **W6CX**. Saved configurations retain their policy.
+Start off air with [the W6CX bench log and checkout](docs/w6cx.md#record-an-off-air-run).
+Choosing **Video auto only** or **Resume auto** leaves PTT disarmed.
 
-| Condition while Auto is enabled | Result |
+| W6CX condition | Result on M/E 1 |
 | --- | --- |
-| Exactly one receiver qualifies | Take its mapped input to Program |
-| Several receivers qualify | Rotate among qualified sources every 300 seconds |
-| The selected receiver loses lock | After the loss qualification time, choose another qualified receiver |
-| No receiver qualifies | Take the configured fallback, initially Black |
-| A manual Take/Cut/Auto/FTB/Mix or DSK action is requested | Pause automatic selection |
-| An unexpected external Program change is observed | Pause by default; configurable |
-| ATEM feedback is unavailable | Stop new control requests until the state is synchronized |
-| Configuration is saved | Pause and restart input qualification |
+| No qualified receiver at startup | Take fallback, initially Black. No idle timer starts. |
+| First qualified lock | Fade DSK 1 on, wait for feedback, then take the current route. Fade the ID off five seconds after Program confirmation. |
+| One qualified receiver | Take its mapped input. |
+| Two or more qualified receivers | Take the external multiview return on SDI 10. |
+| Last qualified lock drops | Hold for 10 seconds, then take fallback. At 1:10 cue and play MP2, then take its fill once playback is confirmed. |
+| A lock returns during idle | Cancel idle. After the ten-second hold, start a fresh ID. |
+| Idle reaches 4:10 | Return to fallback and disarm standalone OUT1. Video Auto can continue. |
+| Manual on-air action, settings save or lost switcher feedback | Pause W6CX and cancel any OUT1 request. External Program changes also pause by default. |
 
-Lock acquisition defaults to **1,000 ms**; lock loss defaults to **2,000 ms**.
+Lock acquisition defaults to **1,000 ms** and release to **2,000 ms**. The idle
+clock starts after release qualification. A manual Preview does not pause Auto.
+
+### Other multiple-lock policies
+
+Choose rotation, priority or selected source after delay for the original
+behavior. These policies take fallback directly on loss of the last lock.
+The rotation interval defaults to 300 seconds.
 The rotation timer begins when multiple qualified receivers first compete.
 Additional receivers joining do not continually restart that timer. All six
 inputs participate in physical alarm-channel order. Priority determines the

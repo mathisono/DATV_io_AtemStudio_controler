@@ -78,11 +78,24 @@ See the [sequence, arming prerequisites and off-air checks](w6cx.md).
 the last qualified input, `idleRemainingMs` counts down from 250000,
 including the 10-second hold. Zero means no idle sequence.
 
-Only standalone Waveshare exposes `ptt` (`ready`, `armed`, `applied` and
-`fault`) and authenticated `POST /api/ptt`. Supply `action` = `arm` with
-boolean `activeHigh` (verified expander P0 level) and `verified` = true to
-start Auto with OUT1 supervision. `action` = `release` stops both. Applied
-means an output request, not RF feedback. `/api/mode` cannot arm PTT.
+Only standalone Waveshare exposes `ptt` and authenticated `POST /api/ptt`.
+Supply `action` = `arm` with boolean `activeHigh` (verified expander P0 level)
+and `verified` = true to start Auto with OUT1 supervision. `action` = `release`
+pauses Auto and requests release. `/api/mode` cannot arm PTT.
+
+| Status field | Interpretation |
+| --- | --- |
+| `ready` | All software conditions for an explicit arm are met. The endpoint checks them again on each request. |
+| `blockedBy` | First reason arming is unavailable, or an empty string. |
+| `armed` | The watchdog accepts routing requests. It can be armed with no qualified receiver. |
+| `applied` | The output task last applied an active request. A false value alone cannot establish release. |
+| `released` | The task verified P0 input mode while disarmed. False during arming, active drive or unconfirmed release. |
+| `fault` | Supervision tripped or OUT1 is unavailable. A past fault can remain visible with `ready` true after recovery. |
+
+The expander reports its register state only. Verify the actual load and
+independent cutoff separately. A fresh explicit arm clears a previous fault
+after recovery. The [bench log](w6cx.md#record-an-off-air-run) reads ordinary
+dashboard status polls and adds no control requests.
 
 ## Configuration
 

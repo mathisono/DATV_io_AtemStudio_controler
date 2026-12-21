@@ -24,6 +24,8 @@ network traffic to a real ATEM. The 30 control scenario groups are supplemented 
 
 | Area | Checked behavior |
 | --- | --- |
+| Waveshare OUT1 | The real output task runs against a simulated clock and TCA9554. Tests cover missed startup release, both polarities, latch preload, preservation of P1–P7, cancellation during I²C, readback mismatch, bus loss, recovery, unexpected reset, heartbeat and the idle deadline. |
+| W6CX bench log | Dashboard tests check arming guidance, release and fault states, loss of connection and CSV column values. Unknown readings stay blank, and the log uses no control requests. |
 | S3 boot and USB | Stable selector vs open, ambiguous or bouncing inputs; contact filtering across timer wrap, malformed and fragmented Q1 frames, recovery and mask order. Mint tests cover IN2 → SDI 3 and stale USB disarming. See [hardware checks](esp32-s3.md). |
 | Alarm arbitration | Eight scenario groups: acquisition/release filtering, five-minute rotation, all six channels, source loss, priority/mapping, fixed conflict output, manual/reconfigure behavior, electrical inversion/disabled inputs, and wrapping timers |
 | ATEM UDP session | Thirteen scenario groups: masked production packets, signed DVE and key values, multiview versions, media and macro restrictions, MIX retries, DSK state and version-dependent AUTO, initialization gating, actual feedback, command encoding, ACK loss, retransmission, duplicate suppression, receive reordering, session/packet validation, abandoned commands, timeout/reconnect, and sequence/time rollover |
@@ -94,11 +96,13 @@ The following remain to be established on the delivered equipment:
 4. ATEM handshake/command interoperability with the switcher's installed
    firmware and actual Program output for each requested source.
 5. Pi HDMI picture on input 1, ProView SDI pictures on 2–7 at 1080i59.94,
-   and manual selection of spare inputs 8–10 using a known test signal.
+   and manual selection of spare inputs 8–9 and the external multiview on 10.
 6. Manual takeover under packet loss, including an unacknowledged automatic command,
    concurrent control from Blackmagic Software Control, and reconnection.
 7. Display layout and operation in the actual desktop/mobile browsers used by the
    operator, followed by a sustained network/hardware soak test.
+8. Use the [W6CX off-air worksheet](w6cx.md#record-an-off-air-run) to verify
+   the actual OUT1 load, idle sequence, interlocks and independent cutoff.
 
 Use the ordered acceptance procedure in [deployment.md](deployment.md). Record
 board/receiver/ATEM models and firmware, the code commit, network addresses,
