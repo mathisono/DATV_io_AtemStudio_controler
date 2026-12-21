@@ -1,8 +1,8 @@
 # Local HTTP API
 
-The Linux target serves these control/status endpoints and dashboard on port 8080 by default. It adds `arduino` or `ft232h` freshness and `capabilities` flags. Both targets expose per-input `known` and `asserted`; Linux unknown levels/assertion/qualification are null. Linux networking stays in the OS; `/api/reboot` is not exposed. Serial identity is configured locally. See [LattePanda details](lattepanda.md).
+The Linux target serves these control/status endpoints and dashboard on port 8080 by default. It adds `arduino`, `esp32s3` (IN1–IN6) or `ft232h` freshness and `capabilities` flags. Both targets expose per-input `known` and `asserted`; Linux unknown levels/assertion/qualification are null. Linux networking stays in the OS; `/api/reboot` is not exposed. Serial identity is configured locally. See [LattePanda details](lattepanda.md).
 
-The ESP32 serves HTTP on port 80. Every route uses HTTP Basic authentication:
+The standalone ESP32 serves HTTP on port 80. On the [S3](esp32-s3.md), `capabilities.wiredOnly` is true; its USB input role has no HTTP server. Every route uses HTTP Basic authentication:
 username `admin`, device password printed over USB serial and saved in NVS. HTTPS
 is not implemented; use a controlled local network. All write requests require
 `Content-Type: application/json` and `X-CSRF-Token` copied from a current

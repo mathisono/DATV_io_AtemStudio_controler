@@ -3,11 +3,12 @@
 Two maintained deployment targets watch six DVB-S2 receiver lock/alarm inputs and
 switch Program on **M/E 1 of the Blackmagic ATEM 1 M/E Production Studio 4K**:
 
-- **LattePanda 3 Delta / Linux Mint**, using Arduino USB or FT232H contacts.
+- **LattePanda 3 Delta / Linux Mint**, using Arduino, ESP32-S3 USB or FT232H contacts.
   Start with the [LattePanda deployment guide](docs/lattepanda.md). For initial
   setup, [run alongside ATEM Software Control](docs/lattepanda.md#debug-with-atem-software-control)
   with `--monitor-only` to watch GPIO and switcher feedback without taking control.
-- **ESP32**, retaining the Olimex Ethernet and generic Wi-Fi firmware builds below.
+- **ESP32**, using [Waveshare ESP32-S3 with W5500](docs/esp32-s3.md), Olimex
+  Ethernet or generic Wi-Fi. The S3 can also serve as the Mint USB input board.
 
 Both use the same arbitration, Program coordinator, ATEM protocol code and local
 web dashboard. The dashboard provides manual switching, actual Program/Preview
@@ -125,6 +126,8 @@ continuous-overlap timer, not a rolling history of receiver events. See the
 On the **LattePanda 3 Delta running Linux Mint**, choose one receiver interface:
 
 - **Arduino USB (default):** the original sketch reads D4–D9. No FT232H required.
+- **[ESP32-S3 USB](docs/esp32-s3.md):** IN1–IN6 over native USB CDC. Leave IN7
+  and IN8 open at reset. Set `serialDevice` and pass `--esp32-s3-usb`.
 - **[FT232H USB](docs/ft232h.md):** four contacts on C1–C4, or six after verifying
   C5/C6. Optional PTT bench testing uses C0 and a separate onboard Arduino
   watchdog sketch driving an independent series permit. Both are required for
@@ -133,17 +136,19 @@ On the **LattePanda 3 Delta running Linux Mint**, choose one receiver interface:
 Mint serves the dashboard and controls ATEM over Ethernet or RS-422. Receiver
 interface loss pauses Auto and marks inputs unknown until fresh feedback;
 explicitly rearm after recovery. [Mint installation](docs/lattepanda.md) ·
-[Board changes and custom ESP32-S3 proposal](docs/receiver-io-plan.md)
+[Receiver I/O and board changes](docs/receiver-io-plan.md)
 
 ### Standalone ESP32 option
 
-Use the **Olimex ESP32-POE-ISO, standard ESP32-WROOM variant**, an appropriately
+For W5500 Ethernet, follow the [ESP32-S3 build and boot selector guide](docs/esp32-s3.md).
+For the classic ESP32, use the **Olimex ESP32-POE-ISO, standard ESP32-WROOM variant**, an appropriately
 conditioned six-channel contact-sensing interface, and wired Ethernet. The board has
 PoE and a USB programmer. Its PoE isolation does **not** isolate alarm GPIOs.
 
 | Build target | Board | Alarm GPIOs | Default asserted level at ESP32 |
 | --- | --- | --- | --- |
 | `esp32-poe-iso` | Olimex ESP32-POE-ISO, WROOM | 4, 13, 14, 32, 33, 36 | LOW; configure polarity to match the verified contact/interface behavior |
+| `esp32-s3-w5500` | Waveshare ESP32-S3-POE-ETH-8DI-8DO | IN1–6 → GPIO4–9 | LOW; verify the isolated field inputs. IN7 open and IN8 asserted at reset select standalone. |
 | `esp32dev_wifi` | Generic ESP32-WROOM development board | 16, 17, 18, 19, 21, 22 | HIGH, for known 3.3 V bench logic |
 
 The original powered **HIGH = video lock** assumption is superseded by the
@@ -169,8 +174,10 @@ pio run -e esp32-poe-iso -t upload
 pio device monitor -b 115200
 ```
 
-Use `esp32dev_wifi` instead for the Wi-Fi bench target. The pinned environment is
+Use `esp32dev_wifi` instead for the Wi-Fi bench target. These two classic targets use
 Espressif32 **6.9.0**, Arduino ESP32 **2.0.17**, and ArduinoJson **6.21.5**.
+For `esp32-s3-w5500` use PlatformIO Core 6.1.19 with the pinned pioarduino
+platform (Arduino ESP32 3.3.9); use `?` on USB serial in standalone mode for the IP and password.
 The web assets are compressed and embedded during the build; no separate
 filesystem upload is needed. Updates use USB; web OTA is not implemented.
 
@@ -211,12 +218,12 @@ python3 -m platformio run -d firmware/lattepanda-inputs
 python3 -m platformio run -d firmware/lattepanda-watchdog
 npm ci --ignore-scripts
 npm test
-pio run -e esp32-poe-iso -e esp32dev_wifi
+pio run -e esp32-poe-iso -e esp32dev_wifi -e esp32-s3-w5500
 ```
 
 Native tests require a C++17 compiler and Python 3. Dashboard tests use Node.js
 and development-only jsdom; neither is needed on the ESP32. GitHub Actions runs
-these checks, both ESP32 firmware builds and both Arduino compile checks. See [test scope](docs/validation.md).
+these checks, all three ESP32 firmware builds and both Arduino compile checks. See [test scope](docs/validation.md).
 
 ## Documentation and code
 

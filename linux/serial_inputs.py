@@ -34,7 +34,10 @@ def open_cdc(path):
 
 
 class SerialInputs:
-    def __init__(self, path):
+    def __init__(self, path, esp32_s3=False):
+        self.kind = "esp32s3" if esp32_s3 else "arduino"
+        self.name = "ESP32-S3" if esp32_s3 else "Arduino"
+        self.labels = tuple(f"IN{i+1}" if esp32_s3 else f"D{p}" for i, p in enumerate(PINS))
         self.path = path
         self.fd = None
         self.buffer = bytearray()
@@ -45,7 +48,7 @@ class SerialInputs:
         self.opened_at = 0.0
         self.last_snapshot = None
         self.mask = 0
-        self.error = "Waiting for Arduino"
+        self.error = f"Waiting for {self.name}"
 
     def fresh(self, now):
         return self.fd is not None and self.last_snapshot is not None and now - self.last_snapshot < TIMEOUT
@@ -62,7 +65,7 @@ class SerialInputs:
     def _open(self, now):
         fd = open_cdc(self.path)
         self.fd, self.opened_at, self.next_poll = fd, now, now
-        self.error = "Waiting for a current Arduino snapshot"
+        self.error = f"Waiting for a current {self.name} snapshot"
 
     def _line(self, line, now):
         match = re.fullmatch(rb"S1 ([0-9a-f]{8}) ([0-9]{1,2})\r?", line)
@@ -86,14 +89,14 @@ class SerialInputs:
             # Never let buffered replies conceal a lost heartbeat or host stall.
             baseline = self.last_snapshot if self.last_snapshot is not None else self.opened_at
             if now - baseline >= TIMEOUT:
-                raise OSError("Arduino heartbeat timed out")
+                raise OSError(f"{self.name} heartbeat timed out")
             for _ in range(8):
                 try:
                     data = os.read(self.fd, 512)
                 except BlockingIOError:
                     break
                 if not data:
-                    raise OSError("Arduino USB connection closed")
+                    raise OSError(f"{self.name} USB connection closed")
                 for ch in data:
                     if ch == 10:
                         if not self.discarding:
@@ -112,7 +115,7 @@ class SerialInputs:
                 token = secrets.token_hex(4).encode("ascii")
                 request = b"Q1 " + token + b"\n"
                 if os.write(self.fd, request) != len(request):
-                    raise OSError("Incomplete Arduino query write")
+                    raise OSError(f"Incomplete {self.name} query write")
                 self.pending, self.next_poll = (token, now), now + 0.05
         except (OSError, termios.error) as exc:
             self.error = str(exc)

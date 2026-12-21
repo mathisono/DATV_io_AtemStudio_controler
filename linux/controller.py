@@ -20,7 +20,7 @@ from native import Native, REMOTE_TAKE
 from ft232h import FtInputs
 from ptt import Watchdog
 import gvg100
-from serial_inputs import SerialInputs, PINS
+from serial_inputs import SerialInputs
 import settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +32,7 @@ class ControlError(Exception):
 class Controller:
     def __init__(self, config, config_path, clock=time.monotonic, atem_serial=None,
                  dsk2_ethernet=False, monitor_only=False, ft232h=None, channels=4,
-                 ptt_watchdog=False):
+                 ptt_watchdog=False, esp32_s3_usb=False):
         self.monitor_only = monitor_only
         self.clock = clock
         self.started = clock()
@@ -42,12 +42,14 @@ class Controller:
         self.csrf = secrets.token_hex(24)
         self.sock = None
         self.udp_retry = 0.0
+        if esp32_s3_usb and (ft232h is not None or ptt_watchdog):
+            raise ValueError("Use ESP32-S3 USB alone, without FT232H or PTT watchdog")
         if ptt_watchdog and not ft232h:
             raise ValueError("PTT requires an FT232H request and an independent Arduino permit")
         enable_ptt = ptt_watchdog and not monitor_only
         self.ft = FtInputs(ft232h, channels, enable_ptt, clock) if ft232h is not None else None
-        self.inputs = self.ft or SerialInputs(config["serialDevice"])
-        self.count = self.ft.channels if self.ft else len(PINS)
+        self.inputs = self.ft or SerialInputs(config["serialDevice"], esp32_s3_usb)
+        self.count = self.ft.channels if self.ft else len(self.inputs.labels)
         self.ptt = Watchdog(config["serialDevice"], self.inputs, clock, self.log) if enable_ptt else None
         self.remote = gvg100.GVG100(atem_serial, config["serialDevice"]) if atem_serial else None
         self.use_udp = not self.remote or dsk2_ethernet
@@ -200,7 +202,7 @@ class Controller:
 
     def input_status(self, s, i, rule):
         known = bool(s.fresh) and i < self.count
-        pin = f"C{i+1}" if self.ft else f"D{PINS[i]}"
+        pin = f"C{i+1}" if self.ft else self.inputs.labels[i]
         return {**rule, "index": i, "gpio": pin if i < self.count else "N/A",
                 "known": known, "rawHigh": bool(s.raw[i]) if known else None,
                 "asserted": (bool(s.raw[i]) == rule["activeHigh"]) if known else None,
@@ -218,7 +220,7 @@ class Controller:
             "mode": "auto" if s.automatic else "manual", "board": "LattePanda 3 Delta / Linux",
             "capabilities": {"osNetworking": True, "restart": False, "monitorOnly": self.monitor_only},
             "network": {"link": self.sock is not None, "ip": ip, "interface": "Linux networking"},
-            ("ft232h" if self.ft else "arduino"): {"fresh": fresh, "channels": self.count, "device": self.inputs.path,
+            ("ft232h" if self.ft else self.inputs.kind): {"fresh": fresh, "channels": self.count, "device": self.inputs.path,
                         "error": self.inputs.error,
                         "ageMs": None if self.inputs.last_snapshot is None else int((self.clock()-self.inputs.last_snapshot)*1000)},
             "atem": self.switcher_status(s),
@@ -439,6 +441,11 @@ def main():
         parser.error("DATV_MONITOR_ONLY must be 0 or 1")
     parser.add_argument("--monitor-only", action="store_true", default=monitor == "1",
                         help="Track ATEM feedback and GPIO while blocking switcher commands and automatic routing")
+    s3_usb = os.environ.get("DATV_ESP32_S3_USB", "0")
+    if s3_usb not in ("0", "1"):
+        parser.error("DATV_ESP32_S3_USB must be 0 or 1")
+    parser.add_argument("--esp32-s3-usb", action="store_true", default=s3_usb == "1",
+                        help="Use ESP32-S3 IN1-IN6 snapshots from serialDevice instead of the Arduino")
     parser.add_argument("--ft232h", metavar="SERIAL", default=os.environ.get("DATV_FT232H"),
                         help="Read Trevor's FT232H by unique USB serial number instead of Arduino inputs")
     parser.add_argument("--ft232h-channels", choices=[4, 6], type=int,
@@ -471,7 +478,7 @@ def main():
             controller = Controller(config, args.config, atem_serial=args.atem_serial,
                                     dsk2_ethernet=args.dsk2_ethernet, monitor_only=args.monitor_only,
                                     ft232h=args.ft232h, channels=args.ft232h_channels,
-                                    ptt_watchdog=args.ptt_watchdog)
+                                    ptt_watchdog=args.ptt_watchdog, esp32_s3_usb=args.esp32_s3_usb)
         except ImportError as exc:
             parser.error(f"Install linux/requirements-ft232h.txt for FT232H input: {exc}")
         except ValueError as exc:

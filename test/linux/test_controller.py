@@ -237,7 +237,7 @@ class HostIntegration(unittest.TestCase):
             thread.join()
 
     @contextmanager
-    def connected_bench(self):
+    def connected_bench(self, transport="arduino"):
         master, slave = pty.openpty()
         peer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         peer.bind(("127.0.0.1", 9910))
@@ -257,7 +257,7 @@ class HostIntegration(unittest.TestCase):
             self.now = .02
             c.tick()
             self.assertTrue(c.status()["atem"]["connected"])
-            self.assertTrue(c.status()["arduino"]["fresh"])
+            self.assertTrue(c.status()[transport]["fresh"])
             inputs = c.status()["inputs"]
             self.assertTrue(inputs[0]["rawHigh"])
             self.assertFalse(inputs[0]["asserted"], "Default active-low input is not asserted at HIGH")
@@ -269,6 +269,28 @@ class HostIntegration(unittest.TestCase):
             peer.close()
             os.close(master)
             os.close(slave)
+
+    def test_s3_usb_labels_and_loss_of_snapshots(self):
+        self.controller.close()
+        with self.assertRaises(ValueError):
+            Controller(self.config, self.path, esp32_s3_usb=True, ft232h="TEST")
+        with self.assertRaises(ValueError):
+            Controller(self.config, self.path, esp32_s3_usb=True, ptt_watchdog=True)
+        self.controller = c = Controller(self.config, self.path, clock=lambda: self.now, esp32_s3_usb=True)
+        with self.connected_bench("esp32s3"):
+            state = c.status()
+            self.assertNotIn("arduino", state)
+            self.assertIsNone(state["ptt"])
+            self.assertEqual([i["gpio"] for i in state["inputs"]], [f"IN{n}" for n in range(1, 7)])
+            c.mutate("/api/mode", {"mode": "auto"})
+            self.now = .03
+            c.tick()
+            self.assertEqual(c.native.status().desired, 3)  # IN2 -> SDI 3
+            self.now = 1.2
+            c.tick()
+            self.assertEqual(c.status()["mode"], "manual")
+            self.assertFalse(c.status()["esp32s3"]["fresh"])
+            self.assertTrue(all(not i["known"] for i in c.status()["inputs"]))
 
     def test_monitor_tracks_external_panel_without_competing_for_program(self):
         self.controller.close()

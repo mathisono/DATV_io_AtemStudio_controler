@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read onboard Arduino snapshots without starting the ATEM controller.
+"""Read Arduino or ESP32-S3 USB snapshots without starting the ATEM controller.
 
 Stop the service and close serial monitors first. Only Q1 input queries are sent;
 this tool does not interpret relay polarity or issue GPIO/ATEM output commands.
@@ -9,7 +9,7 @@ import json
 import math
 import time
 
-from serial_inputs import PINS, SerialInputs
+from serial_inputs import SerialInputs
 
 
 def positive_seconds(value):
@@ -26,14 +26,14 @@ def observe(reader, now, started):
         "known": fresh,
         "ageMs": None if reader.last_snapshot is None else round((now - reader.last_snapshot) * 1000),
         "mask": reader.mask if fresh else None,
-        "levels": {f"D{pin}": ("HIGH" if reader.mask & (1 << bit) else "LOW") if fresh else "UNKNOWN"
-                   for bit, pin in enumerate(PINS)},
+        "levels": {label: ("HIGH" if reader.mask & (1 << bit) else "LOW") if fresh else "UNKNOWN"
+                   for bit, label in enumerate(reader.labels)},
         "error": reader.error,
     }
 
 
-def run(device, seconds):
-    reader = SerialInputs(device)
+def run(device, seconds, esp32_s3_usb=False):
+    reader = SerialInputs(device, esp32_s3_usb)
     started = time.monotonic()
     seen = lost = False
     previous = None
@@ -62,9 +62,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", required=True, help="Observed /dev/serial/by-id/... or by-path/... link")
     parser.add_argument("--seconds", type=positive_seconds, default=10.0, help="Bounded observation period (default: 10)")
+    parser.add_argument("--esp32-s3-usb", action="store_true", help="Label S3 field terminals IN1-IN6")
     args = parser.parse_args()
     try:
-        return run(args.device, args.seconds)
+        return run(args.device, args.seconds, args.esp32_s3_usb)
     except KeyboardInterrupt:
         return 130
 

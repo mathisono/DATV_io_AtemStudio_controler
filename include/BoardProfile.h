@@ -11,6 +11,14 @@ constexpr bool ethernet = true;
 // Default for a verified contact-sensing interface that sinks the GPIO LOW.
 // ProView relay contacts do not supply a powered HIGH signal.
 constexpr bool activeHigh = false;
+#elif defined(DATV_BOARD_S3_W5500)
+constexpr const char* name = "Waveshare ESP32-S3-POE-ETH-8DI-8DO";
+constexpr std::array<uint8_t, 6> alarmPins{{4, 5, 6, 7, 8, 9}};  // IN1..6
+constexpr bool ethernet = true;
+constexpr bool activeHigh = false;
+constexpr uint8_t modeGuard = 10, standaloneSelect = 11;  // IN7 open, IN8 asserted
+constexpr uint8_t ethIrq = 12, ethMosi = 13, ethMiso = 14, ethSck = 15;
+constexpr uint8_t ethCs = 16, ethReset = 39;
 #elif defined(DATV_BOARD_WIFI)
 constexpr const char* name = "ESP32 DevKit / Wi-Fi bench profile";
 constexpr std::array<uint8_t, 6> alarmPins{{16, 17, 18, 19, 21, 22}};

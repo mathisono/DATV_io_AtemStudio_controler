@@ -130,7 +130,7 @@
         (action === 'mix' && Boolean(atem.inTransition)) ||
         (action.startsWith('dsk') && (!key || key.inTransition));
     });
-    const usb = status?.ft232h || status?.arduino;
+    const usb = usbTransport(status);
     const unmapped = status?.ft232h && status.inputs?.slice(usb.channels).some(i => i.enabled);
     $('resume-auto').disabled = !canControl || status.mode === 'auto' || usb?.fresh === false || Boolean(unmapped);
     const ptt = status?.ptt;
@@ -154,10 +154,12 @@
     $('save-settings').disabled = !canWrite || !state.dirty;
     $('discard-settings').disabled = !canWrite || !state.dirty;
     $('restart-controller').disabled = !canWrite;
+    const wiredOnly = status?.capabilities?.wiredOnly === true;
     const osNetworking = status?.capabilities?.osNetworking === true;
     for (const name of ['hostname', 'wifiSsid', 'wifiPassword', 'clearWifiPassword']) {
-      field(name).closest(name === 'wifiPassword' || name === 'clearWifiPassword' ? '.password-setting' : 'label').hidden = osNetworking;
-      field(name).disabled = osNetworking || (name === 'wifiPassword' && field('clearWifiPassword').checked);
+      const hidden = osNetworking || (wiredOnly && name !== 'hostname');
+      field(name).closest(name === 'wifiPassword' || name === 'clearWifiPassword' ? '.password-setting' : 'label').hidden = hidden;
+      field(name).disabled = hidden || (name === 'wifiPassword' && field('clearWifiPassword').checked);
     }
     $('restart-controller').closest('.restart-panel').hidden = status?.capabilities?.restart === false;
     $('os-network-help').hidden = !osNetworking;
@@ -168,13 +170,20 @@
         : unmapped ? 'Four FT232H contacts. Disable receivers 5 and 6 in Setup to use Auto.'
         : `FT232H connected · ` + usb.channels + ' receiver inputs are current.';
       $('arduino-status').className = `notice ` + (state.reachable && usb.fresh && !unmapped ? 'subtle' : 'error');
-    } else if (status?.arduino) {
-      $('arduino-status').textContent = status.arduino.fresh ? 'Onboard Arduino connected · receiver inputs are current.' : 'Onboard Arduino status unknown. Automatic routing is paused; check the USB serial connection.';
-      $('arduino-status').className = `notice ${status.arduino.fresh ? 'subtle' : 'error'}`;
+    } else if (usb) {
+      const name = status.esp32s3 ? 'ESP32-S3' : 'Onboard Arduino';
+      const fresh = state.reachable && usb.fresh;
+      $('arduino-status').textContent = name + (fresh ? ' connected · receiver inputs are current.' : ' status unknown. Check the USB serial connection.');
+      $('arduino-status').className = 'notice ' + (fresh ? 'subtle' : 'error');
     }
-    $('dashboard-access-help').textContent = osNetworking ? 'Sign in as admin. Networking is managed in Linux Mint.' : 'Sign in as admin. The device password also protects its setup Wi-Fi network.';
+    $('dashboard-access-help').textContent = osNetworking ? 'Sign in as admin. Networking is managed in Linux Mint.' :
+      wiredOnly ? 'Sign in as admin. This controller uses wired Ethernet.' : 'Sign in as admin. The device password also protects its setup Wi-Fi network.';
     $('save-state').textContent = state.busy ? 'Applying change…' : !state.formReady ? 'Waiting for settings…' : state.dirty ? 'Unsaved changes' : state.rebootRequired ? 'Saved · restart required for network changes' : 'Settings are up to date';
     $('save-state').classList.toggle('dirty', state.dirty || state.rebootRequired);
+  }
+
+  function usbTransport(status) {
+    return status?.ft232h || status?.esp32s3 || status?.arduino;
   }
 
   function updateConnection() {
@@ -223,7 +232,7 @@
     $('policy-help').textContent = policyText[policy] || '';
     $('conflict-source-label').hidden = policy !== 'conflict';
     $('interval-help').textContent = policy === 'priority' ? 'Stored for the other policies; ignored by priority selection.' : policy === 'conflict' ? 'Continuous multiple-lock delay. 300 seconds = 5 minutes.' : 'Dwell time between locked inputs. 300 seconds = 5 minutes.';
-    field('wifiPassword').disabled = state.status?.capabilities?.osNetworking === true || field('clearWifiPassword').checked;
+    field('wifiPassword').disabled = state.status?.capabilities?.osNetworking === true || state.status?.capabilities?.wiredOnly === true || field('clearWifiPassword').checked;
     if (field('clearWifiPassword').checked) field('wifiPassword').value = '';
   }
 
@@ -281,7 +290,7 @@
   }
 
   function inputKnown(input, status) {
-    return state.reachable && input?.known !== false && (status?.ft232h || status?.arduino)?.fresh !== false &&
+    return state.reachable && input?.known !== false && usbTransport(status)?.fresh !== false &&
       typeof input?.rawHigh === 'boolean' && typeof input?.activeHigh === 'boolean';
   }
 
@@ -310,7 +319,7 @@
       });
       body.appendChild(row);
     }
-    const arduino = status?.ft232h || status?.arduino;
+    const arduino = usbTransport(status);
     $('gpio-transport').textContent = !state.reachable ? 'Controller unavailable; input readings are unknown.' :
       arduino ? [`USB: ${arduino.device || 'device not reported'}`, arduino.fresh ? 'Current' : 'UNKNOWN',
         arduino.ageMs == null ? 'No snapshot age available' : `Last snapshot ${arduino.ageMs} ms ago`,

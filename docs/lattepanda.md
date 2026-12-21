@@ -14,7 +14,9 @@ kernel, USB installation or physical switcher firmware.
 The table describes the **default input path**. For Trevor's board use the
 [FT232H and optional PTT commissioning guide](ft232h.md) instead of the input
 sketch below. The two Arduino sketches are alternatives, not simultaneous
-applications. Keep the ESP32 controller disarmed while testing either Mint path.
+applications. For [ESP32-S3 USB inputs](esp32-s3.md), skip the Arduino upload,
+set `serialDevice` to the S3 and add `--esp32-s3-usb`. Keep other controllers
+disarmed while testing Mint.
 
 | Component | Responsibility |
 | --- | --- |
@@ -71,7 +73,7 @@ Build the ATmega32U4/16 MHz firmware independently of the ESP32 project:
 ```sh
 sudo apt install python3-venv
 python3 -m venv .venv
-.venv/bin/python -m pip install platformio==6.1.18
+.venv/bin/python -m pip install platformio==6.1.19
 .venv/bin/python -m platformio run -d firmware/lattepanda-inputs
 ```
 
@@ -81,7 +83,7 @@ and USB identity. For first installation, use the manufacturer's
 [LattePanda Leonardo configuration and upload instructions](https://docs.lattepanda.com/content/3rd_delta_edition/drivers_and_software/).
 In Arduino IDE, install/select **LattePanda AVR Boards → LattePanda Leonardo**,
 create a sketch named `datv_inputs`, and copy the contents of
-`firmware/lattepanda-inputs/src/main.cpp` into `datv_inputs.ino`. Select the onboard
+`firmware/lattepanda-inputs/src/main.cpp` into `datv_inputs.ino`. Copy `include/UsbContacts.h` into the same sketch folder. Select the onboard
 USB serial port, compile and upload. A compile check using standard Leonardo is
 not a claim that automatic PlatformIO port discovery/upload has been verified
 against the factory LattePanda bootloader. Do not change bootloaders or fuses.
@@ -222,13 +224,13 @@ those remain machine commissioning tasks.
 
 ## Arduino snapshot protocol and failure behavior
 
-This section covers the default Arduino input sketch only. The FT232H reads
+Both the default Arduino input sketch and ESP32-S3 USB mode use `UsbContacts.h`. The FT232H reads
 GPIO directly and the [PTT watchdog](ft232h.md) uses its own protocol.
 
 - USB CDC is opened at 115200, with DTR asserted. No 1200-baud reset is issued.
 - The host sends `Q1 <eight-lowercase-hex-digit-token>\n`, normally every 50 ms.
-- The Arduino replies `S1 <same-token> <decimal-mask-0-through-63>\r\n`.
-- Bit 0 corresponds to D4, bit 5 to D9; **1 means electrical HIGH**, not lock.
+- The USB device replies `S1 <same-token> <decimal-mask-0-through-63>\r\n`.
+- Bit 0 corresponds to D4 / IN1, bit 5 to D9 / IN6; **1 means electrical HIGH**, not lock.
 - Every reply contains all six filtered levels. There is no dependence on an
   edge occurring after startup, and no ATEM or GPIO-write command in this protocol.
 - Only a reply to the outstanding token received within 250 ms is accepted.
@@ -256,7 +258,7 @@ python3 scripts/test_native.py
 npm ci --ignore-scripts
 npm test
 .venv/bin/python -m platformio run -d firmware/lattepanda-inputs
-.venv/bin/python -m platformio run -e esp32-poe-iso -e esp32dev_wifi
+.venv/bin/python -m platformio run -e esp32-poe-iso -e esp32dev_wifi -e esp32-s3-w5500
 ```
 
 Host tests exercise the compiled shared core, pseudo-terminal serial, loopback UDP

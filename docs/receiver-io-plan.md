@@ -1,7 +1,7 @@
 # W6CX receiver I/O and PTT plan
 
 **Bench software available; board revision still needs verification.** Mint
-can use the original Arduino input sketch or [FT232H with optional Arduino PTT
+can use [ESP32-S3 USB](esp32-s3.md), the original Arduino input sketch or [FT232H with optional Arduino PTT
 watchdog](ft232h.md). The ESP32 builds read their own GPIO. No build automatically
 keys a transmitter.
 
@@ -51,7 +51,11 @@ a separate contact for the decoded service on its SDI input.
    polarity and current. Resolve the 5 A PCB vs 10 A drawing against K1, J6
    and the copper before marking a rating.
 
-## Custom ESP32 board recommendation
+## ESP32-S3 and custom boards
+
+The [dual-role S3 firmware and wiring guide](esp32-s3.md) targets Waveshare
+ESP32-S3-POE-ETH-8DI-8DO. IN1–IN6 map to receivers 1–6 in either role. A
+compatible custom board must preserve the pin assignments and input bias.
 
 **For a new PCB use an ESP32-S3 module with native USB CDC and a W5500 SPI
 Ethernet controller. Omit the FT232H.** The existing Olimex and Wi-Fi builds
@@ -59,7 +63,7 @@ are for classic ESP32 boards. They are not S3 firmware images.
 [Espressif USB CDC](https://docs.espressif.com/projects/esp-idf/en/v5.0/esp32s3/api-reference/peripherals/usb_device.html)
 · [W5500 support](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32s3/api-reference/kconfig-reference.html#config-eth-spi-ethernet-w5500)
 
-- Fit six protected 3.3 V contact inputs plus two spares, buffered indicators
+- Fit six protected 3.3 V contact inputs plus two selector inputs, buffered indicators
   and USB-C data to the native USB peripheral. Reserve Ethernet SPI, IRQ and
   reset pins. Verify boot states and avoid backfeeding USB from station power.
 - Use a physical mode selector sampled at boot. **Standalone:** ESP32 owns
@@ -68,7 +72,6 @@ are for classic ESP32 boards. They are not S3 firmware images.
   Never take over automatically on USB disconnect.
 - Keep an independent, normally off hardware cutoff. A stalled ESP32 must not
   maintain both request and permit. PTT stays disabled on the current ESP32
-  builds. A new pin profile, Ethernet driver, USB mode and commissioning are
-  required before deploying the custom board.
+  builds. Verify any custom hardware against the S3 commissioning steps.
 
 For Trevor's existing board follow the [contact and permit tests](ft232h.md).

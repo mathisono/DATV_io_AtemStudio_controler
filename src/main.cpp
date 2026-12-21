@@ -1,6 +1,11 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ETH.h>
+#if defined(DATV_BOARD_S3_W5500)
+#include <SPI.h>
+#include "S3Role.h"
+#include "UsbContacts.h"
+#endif
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
@@ -14,6 +19,14 @@
 #include "web_assets.h"
 
 namespace {
+#if defined(DATV_BOARD_S3_W5500)
+bool usbInputsOnly = true;
+datv::UsbContacts usbContacts;
+constexpr bool wiredOnly = true;
+#else
+constexpr bool wiredOnly = false;
+#endif
+
 Settings settings;
 datv::Arbitration controller(datv::ArbitrationConfig{});
 datv::ProgramCoordinator programCoordinator;
@@ -42,7 +55,7 @@ void logEvent(const String& text) {
 }
 
 bool ethernetReady() { return board::ethernet && ETH.linkUp() && static_cast<uint32_t>(ETH.localIP()) != 0; }
-bool wifiReady() { return WiFi.status() == WL_CONNECTED && static_cast<uint32_t>(WiFi.localIP()) != 0; }
+bool wifiReady() { return !wiredOnly && WiFi.status() == WL_CONNECTED && static_cast<uint32_t>(WiFi.localIP()) != 0; }
 bool uplinkReady() { return ethernetReady() || wifiReady(); }
 IPAddress uplinkIP() { return ethernetReady() ? ETH.localIP() : WiFi.localIP(); }
 
@@ -65,7 +78,7 @@ bool pauseAutomatic(const String& why) {
 }
 
 void startSetupAp() {
-  if (apRunning) return;
+  if (wiredOnly || apRunning) return;
   apRunning = WiFi.softAP(apSsid.c_str(), settings.adminPassword.c_str());
   if (apRunning) logEvent(String("Setup AP ") + apSsid + " at " + WiFi.softAPIP().toString());
   else { ++applicationErrors; logEvent("Unable to start setup AP"); }
@@ -112,6 +125,18 @@ void maintainNetwork(uint32_t now) {
   // settings does not cut off the operator mid-commissioning. WPA2 uses the
   // generated device password, never an open AP or a shared factory password.
   if (!ready && static_cast<uint32_t>(now - noUplinkSince) >= 15000) startSetupAp();
+}
+
+void configureInputPins() {
+  for (size_t i = 0; i < datv::kInputCount; ++i) {
+    const uint8_t pin = board::alarmPins[i];
+#if defined(DATV_BOARD_S3_W5500)
+    // An inactive optocoupler needs the same bias whatever "lock" means.
+    pinMode(pin, INPUT_PULLUP);
+#else
+    pinMode(pin, pin >= 34 ? INPUT : settings.arbitration.inputs[i].activeHigh ? INPUT_PULLDOWN : INPUT_PULLUP);
+#endif
+  }
 }
 
 void sampleInputs(uint32_t now) {
@@ -232,10 +257,11 @@ void sendStatus() {
   doc["uptimeMs"] = static_cast<uint64_t>(esp_timer_get_time() / 1000);
   doc["mode"] = controller.automatic() ? "auto" : "manual";
   doc["board"] = board::name;
+  if (wiredOnly) doc["capabilities"]["wiredOnly"] = true;
   auto network = doc.createNestedObject("network");
   network["link"] = uplinkReady();
   network["ip"] = uplinkReady() ? uplinkIP().toString() : String();
-  network["interface"] = ethernetReady() ? "Ethernet" : wifiReady() ? "Wi-Fi" : "Setup AP";
+  network["interface"] = ethernetReady() ? "Ethernet" : wifiReady() ? "Wi-Fi" : wiredOnly ? "No link" : "Setup AP";
   network["apSsid"] = apRunning ? apSsid : String();
   network["apIp"] = apRunning ? WiFi.softAPIP().toString() : String();
   auto switcher = doc.createNestedObject("atem");
@@ -367,6 +393,10 @@ void setConfig() {
   Settings next = settings;
   String error;
   if (!settingsFromJson(doc.as<JsonObjectConst>(), next, error)) { jsonError(400, error); return; }
+  if (wiredOnly && (!next.wifiSsid.isEmpty() || !next.wifiPassword.isEmpty())) {
+    jsonError(400, "This board uses wired Ethernet only");
+    return;
+  }
   const bool networkChanged = next.hostname != settings.hostname || next.wifiSsid != settings.wifiSsid || next.wifiPassword != settings.wifiPassword;
   const bool passwordChanged = next.adminPassword != settings.adminPassword;
   const bool addressChanged = next.atemIp != settings.atemIp;
@@ -377,10 +407,7 @@ void setConfig() {
   previousLocks = {};
   if (addressChanged) beginAtem();
   // Updating polarity never changes a pin to OUTPUT; field wiring remains read-only.
-  for (size_t i = 0; i < datv::kInputCount; ++i) {
-    uint8_t pin = board::alarmPins[i];
-    pinMode(pin, pin >= 34 ? INPUT : settings.arbitration.inputs[i].activeHigh ? INPUT_PULLDOWN : INPUT_PULLUP);
-  }
+  configureInputPins();
   logEvent("Configuration applied");
   DynamicJsonDocument response(512);
   response["ok"] = true;
@@ -426,6 +453,16 @@ void configureWeb() {
 
 void setup() {
   Serial.begin(115200);
+#if defined(DATV_BOARD_S3_W5500)
+  pinMode(board::modeGuard, INPUT_PULLUP);
+  pinMode(board::standaloneSelect, INPUT_PULLUP);
+  usbInputsOnly = !datv::selectStandalone(board::modeGuard, board::standaloneSelect,
+      [](uint8_t pin) { return digitalRead(pin) == HIGH; }, [](unsigned ms) { delay(ms); });
+  if (usbInputsOnly) {
+    configureInputPins();
+    return;  // No network, settings, dashboard, credentials or ATEM in USB mode.
+  }
+#endif
   // Start RF before esp_random() generates credentials and the control token.
   // AP mode is enabled only by softAP() after its password has been supplied.
   WiFi.mode(WIFI_STA);
@@ -435,10 +472,7 @@ void setup() {
     logEvent("Factory configuration created");
   }
   controller.configure(settings.arbitration, millis());
-  for (size_t i = 0; i < datv::kInputCount; ++i) {
-    uint8_t pin = board::alarmPins[i];
-    pinMode(pin, pin >= 34 ? INPUT : settings.arbitration.inputs[i].activeHigh ? INPUT_PULLDOWN : INPUT_PULLUP);
-  }
+  configureInputPins();
   char suffix[7];
   uint8_t baseMac[6] = {};
   esp_efuse_mac_get_default(baseMac);
@@ -448,6 +482,17 @@ void setup() {
   snprintf(token, sizeof(token), "%08lx%08lx%08lx%08lx", static_cast<unsigned long>(esp_random()),
            static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()));
   csrfToken = token;
+#if defined(DATV_BOARD_S3_W5500)
+  // STA supplied entropy for the credentials above. Don't join Wi-Fi, start
+  // a fallback AP, or silently switch the ATEM session away from Ethernet.
+  WiFi.mode(WIFI_OFF);
+  SPI.begin(board::ethSck, board::ethMiso, board::ethMosi);
+  if (!ETH.begin(ETH_PHY_W5500, 1, board::ethCs, board::ethIrq, board::ethReset, SPI)) {
+    logEvent("W5500 initialization failed");
+  } else {
+    ETH.setHostname(settings.hostname.c_str());
+  }
+#else
   Serial.printf("\nDATV ATEM controller\nBoard: %s\nWeb username: admin\nDevice password: %s\nSetup AP: %s\n", board::name, settings.adminPassword.c_str(), apSsid.c_str());
   WiFi.setHostname(settings.hostname.c_str());
   WiFi.setSleep(false);
@@ -460,6 +505,7 @@ void setup() {
   ETH.setHostname(settings.hostname.c_str());
 #endif
   if (!board::ethernet && settings.wifiSsid.isEmpty()) startSetupAp();
+#endif
   noUplinkSince = millis();
   configureWeb();
   logEvent("Ready. Automatic switching is paused until explicitly resumed.");
@@ -467,6 +513,24 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
+#if defined(DATV_BOARD_S3_W5500)
+  if (usbInputsOnly) {
+    uint8_t raw = 0;
+    for (size_t i = 0; i < board::alarmPins.size(); ++i) {
+      if (digitalRead(board::alarmPins[i]) == HIGH) raw |= 1u << i;
+    }
+    usbContacts.sample(raw, now);
+    usbContacts.serve(Serial);
+    delay(1);
+    return;
+  }
+  // USB CDC may enumerate long after a headless boot. A local operator can
+  // retrieve commissioning details without blocking for a host at startup.
+  if (Serial.available() && Serial.read() == '?') {
+    Serial.printf("%s\nEthernet: %s\nWeb username: admin\nDevice password: %s\n",
+                  board::name, ETH.localIP().toString().c_str(), settings.adminPassword.c_str());
+  }
+#endif
   maintainNetwork(now);
   atemClient.tick();
   sampleInputs(now);

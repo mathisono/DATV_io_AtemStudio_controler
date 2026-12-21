@@ -1,6 +1,6 @@
 # Build, install and commission
 
-For **LattePanda 3 Delta / Linux Mint** and its onboard Arduino, use the [separate deployment guide](lattepanda.md). This page retains the ESP32 installation steps.
+For **LattePanda 3 Delta / Linux Mint** and its onboard Arduino, use the [separate deployment guide](lattepanda.md). For the dual-role Waveshare board use the [ESP32-S3 guide](esp32-s3.md). This page covers the two classic ESP32 builds.
 
 This firmware runs on the ESP32 and serves its control page locally. The Blackmagic ATEM 1 M/E Production Studio 4K receives commands over Ethernet. The ESP32 does not connect to the ATEM by USB or RS-232, and no computer is required after configuration.
 
