@@ -3,6 +3,18 @@
 #ifdef ARDUINO
 #include <esp_system.h>
 
+namespace {
+void discardDatagram(WiFiUDP& udp) {
+  // Use the explicit receive-buffer API on Arduino-ESP32 3.x.
+  // Pending data would keep parsePacket() from receiving the next ATEM reply.
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  udp.clear();
+#else
+  udp.flush();
+#endif
+}
+}  // namespace
+
 AtemClient::AtemClient() : session_(&AtemClient::sendPacket, this) {}
 
 bool AtemClient::begin(IPAddress remote, uint16_t localPort) {
@@ -63,18 +75,18 @@ void AtemClient::tick() {
     if (packetSize <= 0) break;
     if (udp_.remoteIP() != remote_ || udp_.remotePort() != atem::kPort) {
       session_.noteForeignPacket();
-      udp_.flush();
+      discardDatagram(udp_);
       continue;
     }
     if (static_cast<size_t>(packetSize) > sizeof(receiveBuffer_) || packetSize < 12) {
       session_.noteMalformedPacket();
-      udp_.flush();
+      discardDatagram(udp_);
       continue;
     }
     const int read = udp_.read(receiveBuffer_, static_cast<size_t>(packetSize));
     if (read != packetSize) {
       session_.noteMalformedPacket();
-      udp_.flush();
+      discardDatagram(udp_);
       continue;
     }
     session_.receive(receiveBuffer_, static_cast<size_t>(read), now);

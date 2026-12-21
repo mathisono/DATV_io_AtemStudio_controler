@@ -30,7 +30,7 @@ or power-up samples again**. Both controllers start with Auto paused.
 - **5–36 V applies to the eight isolated digital input terminals.** This
   is not a 5 V logic threshold guarantee for arbitrary TTL signals. Check
   voltage under load and available drive current. Raw S3 GPIO is 3.3 V
-  logic ([Espressif: 3.6 V limit, `5.3.4](https://docs.espressif.com/projects/esp-faq/en/latest/esp-faq-en-master.pdf)).
+  logic ([Espressif: 3.6 V limit, section 5.3.4](https://docs.espressif.com/projects/esp-faq/en/latest/esp-faq-en-master.pdf)).
   Never apply 5 V to raw GPIO or the native USB data pins.
 - The [ProView 7000 relay](receivers/proview-7000-commissioning.md) is a dry
   contact. Follow the board revision's passive input diagram for IN and common;

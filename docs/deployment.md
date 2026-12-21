@@ -32,7 +32,7 @@ For a generic ESP32-WROOM development board using Wi-Fi:
 pio run -e esp32dev_wifi
 ```
 
-These are different firmware targets. Do not flash either one onto the Waveshare S3 board described as a future port in the hardware document.
+These are different firmware targets. Do not flash either one onto the Waveshare S3 board; it requires `esp32-s3-w5500`.
 
 ## 3. Flash over USB
 

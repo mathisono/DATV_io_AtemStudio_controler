@@ -140,7 +140,7 @@ With Arduino ESP32 2.0.17, the equivalent explicit initializer is:
 ETH.begin(0, 12, 23, 18, ETH_PHY_LAN8720, ETH_CLOCK_GPIO17_OUT);
 ```
 
-Do not substitute the argument order from Arduino 3.x examples. This project uses PlatformIO's `esp32-poe-iso` board definition and a pinned Arduino 2.x toolchain. See the [PlatformIO board reference](https://docs.platformio.org/en/latest/boards/espressif32/esp32-poe-iso.html) and [pinned Arduino variant](https://github.com/espressif/arduino-esp32/blob/2.0.17/variants/esp32-poe-iso/pins_arduino.h).
+Do not substitute the argument order from Arduino 3.x examples. This Olimex target uses PlatformIO's `esp32-poe-iso` board definition and a pinned Arduino 2.x toolchain. See the [PlatformIO board reference](https://docs.platformio.org/en/latest/boards/espressif32/esp32-poe-iso.html) and [pinned Arduino variant](https://github.com/espressif/arduino-esp32/blob/2.0.17/variants/esp32-poe-iso/pins_arduino.h).
 
 ## Other hardware options
 
@@ -148,8 +148,10 @@ Do not substitute the argument order from Arduino 3.x examples. This project use
 
 The `esp32dev_wifi` environment targets a conventional ESP32-WROOM development board over Wi-Fi. Its six input pins are **16, 17, 18, 19, 21, 22**, HIGH-on-lock by default, with internal pull-downs. Test it using known 3.3 V logic or switches to the board's own 3.3 V supply. These are not the Olimex pin assignments. Check that an actual development board exposes these pins and does not use them for attached peripherals or PSRAM.
 
-### Integrated DIN-rail input hardware: future port
+### Integrated DIN-rail input hardware
 
-The **Waveshare ESP32-S3-POE-ETH-8DI-8DO** combines a DIN-rail enclosure, eight optoisolated digital inputs and W5500 Ethernet. It is a reasonable alternative when integrated field wiring matters more than keeping the current board target. It is **not a supported flash target in this version**: the manufacturer requires Arduino ESP32 3.0.0 or later, and its SPI Ethernet interface needs a separate board profile/network initialization.
-
-For a future port, the manufacturer maps DI1–6 to GPIO4–9; W5500 IRQ12, MOSI13, MISO14, clock15, CS16, reset39. Its active-input voltage range and wiring must still match the demodulator; an isolated industrial input is not automatically compatible with a weak 3.3 V logic output. [Waveshare hardware reference](https://docs.waveshare.com/ESP32-S3-POE-ETH-8DI-8DO), [Waveshare Arduino requirements](https://docs.waveshare.com/ESP32-S3-POE-ETH-8DI-8DO/Arduino).
+The **Waveshare ESP32-S3-POE-ETH-8DI-8DO** uses the separate
+[`esp32-s3-w5500` target](esp32-s3.md). Its eight optoisolated field inputs
+accept 5–36 V, not arbitrary 3.3 V logic. IN1–IN6 sense the receivers; IN7
+and IN8 select USB or standalone operation at boot. Use the board-specific
+power, USB jumper and wiring checks in the S3 guide before enabling control.

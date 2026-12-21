@@ -1,8 +1,7 @@
 # ProView 7000: short bench checklist
 
 **First get one receiver switching the ATEM through GPIO. Investigate SNMP after
-recording its firmware version.** Use the LattePanda’s onboard Arduino; the ESP32
-option remains supported. No SNMP setup is needed for the current GPIO controller.
+recording its firmware version.** Use one input reader: the onboard Arduino, FT232H or ESP32. No SNMP setup is needed for the current GPIO controller.
 
 ## 1. Identify the receiver
 
@@ -40,7 +39,9 @@ in [the reference](proview-7000-reference.md#2-verify-the-receiver-contacts-befo
 ## 3. Watch the GPIO
 
 Open **Setup → GPIO diagnostics**. For receiver 1, the onboard Arduino input is
-**D4**; inputs 2–6 use **D5–D9**. ESP32 pin assignments are in the reference.
+**D4**; inputs 2–6 use **D5–D9**. The [Waveshare S3](../esp32-s3.md)
+uses **IN1–IN6** in both roles. For a direct USB probe add `--esp32-s3-usb`.
+Classic ESP32 pin assignments are in the reference.
 
 | Display | What it means |
 | --- | --- |
@@ -54,7 +55,7 @@ asserted** to match the measured healthy condition; leave it unchecked when LOW
 means healthy. Save, then wait for the acquire/release delay. Keep Auto paused.
 
 If nothing changes, check the selected relay, COM/NO wiring and sensing interface.
-For UNKNOWN on LattePanda, check the Arduino USB path and service. The reference
+For UNKNOWN on LattePanda, check the selected USB device and service. The reference
 includes the standalone probe command for deeper troubleshooting.
 
 ## 4. Prove that “qualified” means usable video
