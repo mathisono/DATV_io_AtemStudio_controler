@@ -1,7 +1,7 @@
 # W6CX ESP32-S3 / W5500 setup
 
 Use **Waveshare ESP32-S3-POE-ETH-8DI-8DO** (WROOM-1U-N16R8) with
-`esp32-s3-w5500`. One image does either job. No FT232H, USB-to-UART adapter
+`esp32-s3-w5500`. One image does either job. No USB-to-UART adapter
 or onboard Arduino sketch is needed for this path. Check the exact model:
 the small ESP32-S3-ETH and the relay variants are not this pin profile.
 
@@ -36,12 +36,11 @@ or power-up samples again**. Both controllers start with Auto paused.
   contact. Follow the board revision's passive input diagram for IN and common;
   for a powered loop use the matching active input diagram and one field
   supply. USB power alone does not establish a field voltage across a contact.
-  Do not parallel Trevor's sensing supply. Measure lock, loss, receiver off
+  Do not parallel sensing supplies. Measure lock, loss, receiver off
   and cable removal separately. LOW is the initial asserted setting; change
   each receiver's polarity only after observing the actual truth table.
 - Leave **all digital outputs and transmitter PTT disconnected**. Neither
-  role operates the output expander. The [FT232H + Arduino watchdog](ft232h.md)
-  remains a separate bench configuration.
+  role operates the output expander.
 
 | Signal | Terminal / chip signal | S3 GPIO |
 | --- | --- | --- |
@@ -97,7 +96,7 @@ python3 linux/controller.py --config config.local.json --esp32-s3-usb --monitor-
    Auto. With independent power the S3 must remain in USB mode. Reconnect,
    confirm fresh readings and remove `--monitor-only` only when ready for
    off-air control tests. For systemd use `DATV_ESP32_S3_USB=1` in
-   `/etc/default/datv-atem`. Remove FT232H and PTT watchdog options.
+   `/etc/default/datv-atem`.
 
 ## Test standalone mode
 

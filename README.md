@@ -3,7 +3,7 @@
 Two maintained deployment targets watch six DVB-S2 receiver lock/alarm inputs and
 switch Program on **M/E 1 of the Blackmagic ATEM 1 M/E Production Studio 4K**:
 
-- **LattePanda 3 Delta / Linux Mint**, using Arduino, ESP32-S3 USB or FT232H contacts.
+- **LattePanda 3 Delta / Linux Mint**, using Arduino or ESP32-S3 USB contacts.
   Start with the [LattePanda deployment guide](docs/lattepanda.md). For initial
   setup, [run alongside ATEM Software Control](docs/lattepanda.md#debug-with-atem-software-control)
   with `--monitor-only` to watch GPIO and switcher feedback without taking control.
@@ -130,18 +130,14 @@ continuous-overlap timer, not a rolling history of receiver events. See the
 
 On the **LattePanda 3 Delta running Linux Mint**, choose one receiver interface:
 
-- **Arduino USB (default):** the original sketch reads D4–D9. No FT232H required.
+- **Arduino USB (default):** the original sketch reads D4–D9.
 - **[ESP32-S3 USB](docs/esp32-s3.md):** IN1–IN6 over native USB CDC. Leave IN7
   and IN8 open at reset. Set `serialDevice` and pass `--esp32-s3-usb`.
-- **[FT232H USB](docs/ft232h.md):** four contacts on C1–C4, or six after verifying
-  C5/C6. Optional PTT bench testing uses C0 and a separate onboard Arduino
-  watchdog sketch driving an independent series permit. Both are required for
-  this PTT implementation. No receiver alarm can key the transmitter.
 
 Mint serves the dashboard and controls ATEM over Ethernet or RS-422. Receiver
 interface loss pauses Auto and marks inputs unknown until fresh feedback;
 explicitly rearm after recovery. [Mint installation](docs/lattepanda.md) ·
-[Receiver I/O and board changes](docs/receiver-io-plan.md)
+[Receiver I/O and pin mapping](docs/receiver-io-plan.md)
 
 ### Standalone ESP32 option
 
@@ -236,7 +232,7 @@ these checks, all three ESP32 firmware builds and both Arduino compile checks. S
 | --- | --- |
 | LattePanda / Mint deployment and internal USB firmware | [docs/lattepanda.md](docs/lattepanda.md) |
 | Linux service and shared-core bridge | [linux](linux) |
-| FT232H and PTT bench procedure | [docs/ft232h.md](docs/ft232h.md) · [Arduino watchdog](firmware/lattepanda-watchdog) |
+| Independent Arduino permit (bench firmware only; no host PTT) | [Watchdog sketch](firmware/lattepanda-watchdog) |
 | Onboard Arduino input firmware | [firmware/lattepanda-inputs](firmware/lattepanda-inputs) |
 | Field wiring and board selection | [docs/hardware.md](docs/hardware.md) |
 | ProView 7100 contacts, video/RF compatibility and proposed network monitoring | [docs/receivers/harmonic-proview-7100.md](docs/receivers/harmonic-proview-7100.md) |

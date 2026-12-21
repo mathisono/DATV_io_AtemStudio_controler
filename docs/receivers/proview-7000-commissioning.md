@@ -1,7 +1,7 @@
 # ProView 7000: short bench checklist
 
 **First get one receiver switching the ATEM through GPIO. Investigate SNMP after
-recording its firmware version.** Use one input reader: the onboard Arduino, FT232H or ESP32. No SNMP setup is needed for the current GPIO controller.
+recording its firmware version.** Use one input reader: the onboard Arduino or ESP32. No SNMP setup is needed for the current GPIO controller.
 
 ## 1. Identify the receiver
 

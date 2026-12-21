@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// This state machine owns the permit, independently of Linux and FT232H C0.
+// Independent bench permit only. The receiver controller does not request PTT.
 // A valid OFF synchronizes sequence numbers. All other frames must be consecutive.
 class Permit {
  public:

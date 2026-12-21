@@ -17,8 +17,6 @@ import threading
 import time
 
 from native import Native, REMOTE_TAKE
-from ft232h import FtInputs
-from ptt import Watchdog
 import gvg100
 from serial_inputs import SerialInputs
 import settings
@@ -31,8 +29,7 @@ class ControlError(Exception):
 
 class Controller:
     def __init__(self, config, config_path, clock=time.monotonic, atem_serial=None,
-                 dsk2_ethernet=False, monitor_only=False, ft232h=None, channels=4,
-                 ptt_watchdog=False, esp32_s3_usb=False):
+                 dsk2_ethernet=False, monitor_only=False, esp32_s3_usb=False):
         self.monitor_only = monitor_only
         self.clock = clock
         self.started = clock()
@@ -42,40 +39,18 @@ class Controller:
         self.csrf = secrets.token_hex(24)
         self.sock = None
         self.udp_retry = 0.0
-        if esp32_s3_usb and (ft232h is not None or ptt_watchdog):
-            raise ValueError("Use ESP32-S3 USB alone, without FT232H or PTT watchdog")
-        if ptt_watchdog and not ft232h:
-            raise ValueError("PTT requires an FT232H request and an independent Arduino permit")
-        enable_ptt = ptt_watchdog and not monitor_only
-        self.ft = FtInputs(ft232h, channels, enable_ptt, clock) if ft232h is not None else None
-        self.inputs = self.ft or SerialInputs(config["serialDevice"], esp32_s3_usb)
-        self.count = self.ft.channels if self.ft else len(self.inputs.labels)
-        self.ptt = Watchdog(config["serialDevice"], self.inputs, clock, self.log) if enable_ptt else None
+        self.inputs = SerialInputs(config["serialDevice"], esp32_s3_usb)
         self.remote = gvg100.GVG100(atem_serial, config["serialDevice"]) if atem_serial else None
         self.use_udp = not self.remote or dsk2_ethernet
         self.native = Native(self.send, self.log)
         if self.remote:
             self.remote_take = REMOTE_TAKE(self._remote_take)
             self._sync_remote()
-        self.configure_inputs()
+        self.native.configure(self.config, self.now_ms())
         self.last_program = None
         self.last_locks = None
         self.log("Monitor only: switcher commands and automatic routing disabled" if monitor_only
                  else "Controller ready; automatic routing starts paused")
-
-    def configure_inputs(self):
-        # A missing contact must never be qualified by an active-low rule.
-        rules = [dict(r, enabled=r["enabled"] and i < self.count)
-                 for i, r in enumerate(self.config["inputs"])]
-        self.native.configure(dict(self.config, inputs=rules), self.now_ms())
-
-    def ptt_program(self, state):
-        if state.automatic or not state.fresh or self.monitor_only:
-            return None
-        atem = self.switcher_status(state)
-        if not atem["connected"] or atem["pendingCommands"] or atem["inTransition"]:
-            return None
-        return atem["program"]
 
     def _remote_take(self, source):
         try:
@@ -159,8 +134,6 @@ class Controller:
                 self.check_stale()
             self.native.call("tick", self.now_ms())
             state = self.native.status()
-            if self.ptt:
-                self.ptt.poll(self.ptt_program(state))
             program = state.program if state.connected and state.programValid else None
             if self.remote:
                 program = self.remote.program if self.remote.connected(self.clock()) else None
@@ -202,9 +175,8 @@ class Controller:
                 "commandsSent": s.sent, "errors": s.errors, "pendingCommands": s.pending, "retransmissions": s.retries}
 
     def input_status(self, s, i, rule):
-        known = bool(s.fresh) and i < self.count
-        pin = f"C{i+1}" if self.ft else self.inputs.labels[i]
-        return {**rule, "index": i, "gpio": pin if i < self.count else "N/A",
+        known = bool(s.fresh)
+        return {**rule, "index": i, "gpio": self.inputs.labels[i],
                 "known": known, "rawHigh": bool(s.raw[i]) if known else None,
                 "asserted": (bool(s.raw[i]) == rule["activeHigh"]) if known else None,
                 "locked": bool(s.locked[i]) if known else None,
@@ -221,11 +193,10 @@ class Controller:
             "mode": "auto" if s.automatic else "manual", "board": "LattePanda 3 Delta / Linux",
             "capabilities": {"osNetworking": True, "restart": False, "monitorOnly": self.monitor_only},
             "network": {"link": self.sock is not None, "ip": ip, "interface": "Linux networking"},
-            ("ft232h" if self.ft else self.inputs.kind): {"fresh": fresh, "channels": self.count, "device": self.inputs.path,
+            self.inputs.kind: {"fresh": fresh, "channels": len(self.inputs.labels), "device": self.inputs.path,
                         "error": self.inputs.error,
                         "ageMs": None if self.inputs.last_snapshot is None else int((self.clock()-self.inputs.last_snapshot)*1000)},
             "atem": self.switcher_status(s),
-            "ptt": self.ptt.status(self.ptt_program(s)) if self.ptt else None,
             "automatic": {"desiredSource": None if s.desired == 65535 else s.desired,
                           "reason": self.native.text(3) if fresh else "Input status unknown; automatic routing is paused.",
                           "eligibleCount": s.eligible if fresh else 0, "remainingMs": s.remaining},
@@ -239,20 +210,9 @@ class Controller:
             raise ControlError(409, "Monitor only: restart without monitor mode to control the ATEM")
         now = self.now_ms()
         self.check_stale()
-        if path == "/api/ptt":
-            if not self.ptt:
-                raise ControlError(409, "PTT watchdog is not enabled for this session")
-            try:
-                return self.ptt.command(body.get("action"), self.ptt_program(self.native.status()), body.get("ticket"))
-            except ValueError as exc:
-                raise ControlError(409, str(exc)) from exc
-        if self.ptt and self.ptt.op != "O" and path in ("/api/mode", "/api/config", "/api/action"):
-            self.ptt.stop("Control or configuration change")
         if path == "/api/mode":
             if body.get("mode") not in ("manual", "auto"):
                 raise ValueError("Mode must be auto or manual")
-            if body["mode"] == "auto" and any(r["enabled"] for r in self.config["inputs"][self.count:]):
-                raise ControlError(409, "Disable receivers 5 and 6 in Setup for four-contact FT232H operation")
             if self.remote and body["mode"] == "auto":
                 self._sync_remote()
                 sources = [r["source"] for r in self.config["inputs"] if r["enabled"]]
@@ -307,7 +267,7 @@ class Controller:
             address_changed = updated["atemIp"] != self.config["atemIp"]
             password_changed = updated["adminPassword"] != self.config["adminPassword"]
             self.config = updated
-            self.configure_inputs()
+            self.native.configure(self.config, self.now_ms())
             if address_changed:
                 self.connect_udp(self.clock())
             if password_changed:
@@ -320,8 +280,6 @@ class Controller:
 
     def close(self):
         with self.lock:
-            if self.ptt:
-                self.ptt.stop("Controller shutdown")
             self.native.call("mode", 0, self.now_ms())
             self.close_udp()
             if self.remote:
@@ -461,20 +419,18 @@ def main():
         parser.error("DATV_ESP32_S3_USB must be 0 or 1")
     parser.add_argument("--esp32-s3-usb", action="store_true", default=s3_usb == "1",
                         help="Use ESP32-S3 IN1-IN6 snapshots from serialDevice instead of the Arduino")
-    parser.add_argument("--ft232h", metavar="SERIAL", default=os.environ.get("DATV_FT232H"),
-                        help="Read Trevor's FT232H by unique USB serial number instead of Arduino inputs")
-    parser.add_argument("--ft232h-channels", choices=[4, 6], type=int,
-                        default=os.environ.get("DATV_FT232H_CHANNELS", "4"),
-                        help="Use 6 only with independently wired C5/C6")
-    parser.add_argument("--ptt-watchdog", action="store_true",
-                        default=os.environ.get("DATV_PTT_WATCHDOG") == "1",
-                        help="Opt into timed PTT tests using FT232H C0 and the separate Arduino watchdog")
     parser.add_argument("--atem-serial", default=os.environ.get("DATV_ATEM_SERIAL"),
                         help="USB RS-422 device connected to the ATEM REMOTE port (GVG100)")
     parser.add_argument("--dsk2-ethernet", action="store_true", default=os.environ.get("DATV_DSK2_ETHERNET") == "1",
                         help="In RS-422 mode only, permit DSK 2 over the configured ATEM IP")
     parser.add_argument("--init", action="store_true", help="Create a new configuration; never overwrite one")
     args = parser.parse_args()
+    # Do not silently start a different receiver interface on an upgraded rack.
+    retired = [name for name in ("DATV_FT232H", "DATV_FT232H_CHANNELS", "DATV_PTT_WATCHDOG")
+               if os.environ.get(name)]
+    if retired:
+        parser.error("Remove retired settings " + ", ".join(retired) +
+                     "; configure serialDevice for Arduino or ESP32-S3 USB")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.init:
         config = settings.defaults()
@@ -492,10 +448,7 @@ def main():
         try:
             controller = Controller(config, args.config, atem_serial=args.atem_serial,
                                     dsk2_ethernet=args.dsk2_ethernet, monitor_only=args.monitor_only,
-                                    ft232h=args.ft232h, channels=args.ft232h_channels,
-                                    ptt_watchdog=args.ptt_watchdog, esp32_s3_usb=args.esp32_s3_usb)
-        except ImportError as exc:
-            parser.error(f"Install linux/requirements-ft232h.txt for FT232H input: {exc}")
+                                    esp32_s3_usb=args.esp32_s3_usb)
         except ValueError as exc:
             parser.error(str(exc))
         server = None

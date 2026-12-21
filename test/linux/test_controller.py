@@ -272,15 +272,14 @@ class HostIntegration(unittest.TestCase):
 
     def test_s3_usb_labels_and_loss_of_snapshots(self):
         self.controller.close()
-        with self.assertRaises(ValueError):
-            Controller(self.config, self.path, esp32_s3_usb=True, ft232h="TEST")
-        with self.assertRaises(ValueError):
-            Controller(self.config, self.path, esp32_s3_usb=True, ptt_watchdog=True)
         self.controller = c = Controller(self.config, self.path, clock=lambda: self.now, esp32_s3_usb=True)
         with self.connected_bench("esp32s3"):
             state = c.status()
             self.assertNotIn("arduino", state)
-            self.assertIsNone(state["ptt"])
+            self.assertNotIn("ptt", state)
+            with self.assertRaises(ControlError) as error:
+                c.mutate("/api/ptt", {"action": "arm"})
+            self.assertEqual(error.exception.status, 404)
             self.assertEqual([i["gpio"] for i in state["inputs"]], [f"IN{n}" for n in range(1, 7)])
             c.mutate("/api/mode", {"mode": "auto"})
             self.now = .03

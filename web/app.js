@@ -7,7 +7,6 @@
     dirty: false, formReady: false, configSignature: '', eventSignature: '',
     rebootRequired: false, reauthRequired: false };
   const production = window.createProductionPanel($, mutate);
-  let pttTicket = null;
   const RECEIVER_COUNT = 6;
   const FIRST_RECEIVER_SOURCE = 2;
   const ATEM_INPUT_COUNT = 10;
@@ -137,24 +136,7 @@
         (action.startsWith('dsk') && (!key || key.inTransition));
     });
     const usb = usbTransport(status);
-    const unmapped = status?.ft232h && status.inputs?.slice(usb.channels).some(i => i.enabled);
-    $('resume-auto').disabled = !canControl || status.mode === 'auto' || usb?.fresh === false || Boolean(unmapped);
-    const ptt = status?.ptt;
-    $('ptt-panel').hidden = !ptt;
-    if (ptt) {
-      const permit = state.reachable ? ptt.state : 'unknown';
-      $('permit').textContent = permit === 'keyed' ? 'PERMIT ON' : permit.toUpperCase();
-      $('permit').className = `badge ` + (permit === 'keyed' ? 'on-air' : permit === 'armed' ? 'warning' : 'muted');
-      const ready = canControl && ptt.ready && status.mode === 'manual';
-      $('ptt-arm').disabled = !ready || permit !== 'off';
-      $('ptt-key').disabled = !ready || permit !== 'armed' || !pttTicket;
-      $('ptt-stop').disabled = !canWrite;
-      $('ptt-help').textContent = !state.reachable ? 'PTT status unknown.' : ptt.error ||
-        (permit === 'keyed' ? 'Arduino permit active. Check the physical relay independently.'
-        : permit === 'armed' ? 'Arm expires after 5 seconds. Release cancels the test.'
-        : !ptt.ready ? 'Pause auto and check Program and both USB links.'
-        : 'Test with the transmitter disconnected. Arming alone does not key PTT.');
-    }
+    $('resume-auto').disabled = !canControl || status.mode === 'auto' || usb?.fresh === false;
     $('pause-auto').disabled = !canWrite || status.mode !== 'auto';
     $('settings-fields').disabled = !canWrite || !state.formReady;
     $('save-settings').disabled = !canWrite || !state.dirty;
@@ -170,13 +152,7 @@
     $('restart-controller').closest('.restart-panel').hidden = status?.capabilities?.restart === false;
     $('os-network-help').hidden = !osNetworking;
     $('arduino-status').hidden = !usb;
-    if (status?.ft232h) {
-      $('arduino-status').textContent = !state.reachable || !usb.fresh
-        ? 'FT232H status unknown. Check Setup → GPIO diagnostics.'
-        : unmapped ? 'Four FT232H contacts. Disable receivers 5 and 6 in Setup to use Auto.'
-        : `FT232H connected · ` + usb.channels + ' receiver inputs are current.';
-      $('arduino-status').className = `notice ` + (state.reachable && usb.fresh && !unmapped ? 'subtle' : 'error');
-    } else if (usb) {
+    if (usb) {
       const name = status.esp32s3 ? 'ESP32-S3' : 'Onboard Arduino';
       const fresh = state.reachable && usb.fresh;
       $('arduino-status').textContent = name + (fresh ? ' connected · receiver inputs are current.' : ' status unknown. Check the USB serial connection.');
@@ -189,7 +165,7 @@
   }
 
   function usbTransport(status) {
-    return status?.ft232h || status?.esp32s3 || status?.arduino;
+    return status?.esp32s3 || status?.arduino;
   }
 
   function updateConnection() {
@@ -209,7 +185,10 @@
       setLight('atem-light', atem.connected);
       $('atem-state').textContent = atem.connected ? 'Connected' : atem.configured ? 'Reconnecting…' : 'Setup required';
       $('atem-product').textContent = (!atem.connected && atem.error) || atem.product || (atem.configured ? 'Waiting for ATEM feedback' : 'Enter the ATEM address in Setup');
-      $('atem-address').textContent = atem.transport === 'RS-422' ? 'RS-422 · Black + inputs 1–8' : status.config?.atemIp ? `${status.config.atemIp}${atem.version ? ` · ${atem.version}` : ''}` : 'Switcher address not configured';
+      // The ATEM _ver command packs the protocol major and minor in two 16-bit words.
+      const version = Number.isInteger(atem.version) && atem.version > 0
+        ? (atem.version >>> 16) + '.' + (atem.version & 0xffff) : atem.version;
+      $('atem-address').textContent = atem.transport === 'RS-422' ? 'RS-422 · Black + inputs 1–8' : status.config?.atemIp ? `${status.config.atemIp}${version ? ` · Protocol ${version}` : ''}` : 'Switcher address not configured';
     }
     const fresh = state.reachable && Boolean(status?.atem?.connected);
     for (const type of ['program', 'preview']) {
@@ -488,19 +467,6 @@
   }
 
   document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => chooseTab(button.dataset.tab)));
-  $('ptt-arm').addEventListener('click', () => {
-    pttTicket = null;
-    mutate('/api/ptt', { action: 'arm' }, 'Arm requested.', result => { pttTicket = result.ticket; });
-  });
-  $('ptt-key').addEventListener('click', () => {
-    const ticket = pttTicket;
-    pttTicket = null;
-    mutate('/api/ptt', { action: 'key', ticket }, 'PTT test requested.');
-  });
-  $('ptt-stop').addEventListener('click', () => {
-    pttTicket = null;
-    mutate('/api/ptt', { action: 'stop' }, 'Release requested.');
-  });
   $('manual-source').addEventListener('change', updateAvailability);
   $('dismiss-notification').addEventListener('click', () => { $('notification').hidden = true; });
   $('reload-dashboard').addEventListener('click', () => window.location.reload());

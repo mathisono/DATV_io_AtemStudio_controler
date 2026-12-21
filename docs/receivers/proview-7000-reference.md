@@ -15,8 +15,7 @@ This guide does not invent a Harmonic OID, enum, alarm name or supported SNMP ve
 
 The controller currently routes from GPIO only. Its web diagnostics and Arduino
 probe work without SNMP. It does not yet poll receiver SNMP, listen for traps,
-report modulation, or control PTT. The supplied FT232H/FFmpeg archive has not been
-integrated. Video goes directly from receiver SDI to ATEM.
+report modulation, or control PTT. Video goes directly from receiver SDI to ATEM.
 
 ## 1. Prepare and record the installed receiver
 
@@ -79,7 +78,7 @@ The generic relay drawing on p. 188 includes NC, but the 7000 pin table says
 **N.U.**, not NC. The uploaded breakout labels pins 1/9 as NC and offers NC/NO
 jumpers; those assumptions are not verified. Use the documented NO path and
 confirm adapter continuity end-to-end. Do not treat that schematic as a validated
-Arduino input board; it depicts FT232H-style pins and an unverified PTT driver.
+Arduino input board; its USB bridge pin labels and unverified PTT driver do not apply to these inputs.
 
 With the controller and sensing supply disconnected:
 

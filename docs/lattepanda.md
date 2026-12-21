@@ -4,19 +4,24 @@ This is a second deployment target. The original ESP32 sources, board profiles,
 PlatformIO environments and switching behavior remain supported. Both hosts use
 the **same** C++ arbitration, Program coordinator and ATEM session engine in `lib/`.
 Linux wraps that code in a small shared library and uses Python's standard library
-for USB serial, UDP sockets, configuration and HTTP. Only the optional FT232H
-driver needs additional packages. Linux Mint with Python 3.10+ and a C++17 compiler is the
+for USB serial, UDP sockets, configuration and HTTP. Linux Mint with Python 3.10+ and a C++17 compiler is the
 deployment target; the automated Linux checks do not certify a particular Mint
 kernel, USB installation or physical switcher firmware.
 
 ## What runs where
 
-The table describes the **default input path**. For Trevor's board use the
-[FT232H and optional PTT commissioning guide](ft232h.md) instead of the input
-sketch below. The two Arduino sketches are alternatives, not simultaneous
-applications. For [ESP32-S3 USB inputs](esp32-s3.md), skip the Arduino upload,
+The default receiver interface is the onboard Arduino. For [ESP32-S3 USB inputs](esp32-s3.md), skip the Arduino upload,
 set `serialDevice` to the S3 and add `--esp32-s3-usb`. Keep other controllers
 disarmed while testing Mint.
+
+**Upgrading a previous FT232H installation:** Stop the service and remove
+`DATV_FT232H`, `DATV_FT232H_CHANNELS` and `DATV_PTT_WATCHDOG` from its
+environment. Remove the corresponding command-line flags. Startup rejects
+obsolete settings so a rack cannot silently change input readers. Configure
+the new USB device, check all six routes in monitor-only mode, and re-enable
+any previously unwired receivers only after verifying their contacts.
+The controller no longer drives a PTT request. The independent Arduino
+watchdog sketch is for isolated bench work, not receiver input.
 
 | Component | Responsibility |
 | --- | --- |
@@ -224,8 +229,7 @@ those remain machine commissioning tasks.
 
 ## Arduino snapshot protocol and failure behavior
 
-Both the default Arduino input sketch and ESP32-S3 USB mode use `UsbContacts.h`. The FT232H reads
-GPIO directly and the [PTT watchdog](ft232h.md) uses its own protocol.
+Both the default Arduino input sketch and ESP32-S3 USB mode use `UsbContacts.h`.
 
 - USB CDC is opened at 115200, with DTR asserted. No 1200-baud reset is issued.
 - The host sends `Q1 <eight-lowercase-hex-digit-token>\n`, normally every 50 ms.

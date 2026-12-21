@@ -33,18 +33,6 @@
         <div class="mode-actions"><button type="button" id="resume-auto" class="button accent" disabled>Resume auto</button><button type="button" id="pause-auto" class="button" disabled>Pause auto</button></div>
       </section>
 
-      <section class="automation-bar" id="ptt-panel" aria-labelledby="ptt-title" hidden>
-        <div class="automation-copy">
-          <div class="section-title"><h2 id="ptt-title">PTT bench test</h2><span class="badge muted" id="permit" aria-live="polite">UNKNOWN</span></div>
-          <p id="ptt-help">Pause auto and check both USB links before arming.</p>
-        </div>
-        <div class="mode-actions">
-          <button type="button" id="ptt-arm" class="button" disabled>Arm PTT</button>
-          <button type="button" id="ptt-key" class="button danger-outline" disabled>Key for 3 s</button>
-          <button type="button" id="ptt-stop" class="button cut-button" disabled>Release</button>
-        </div>
-      </section>
-
       <div class="section-heading"><div><h2>Receiver inputs</h2><p>Qualified GPI inputs drive selection; decoded video is not independently verified.</p></div><div class="legend"><span><i class="legend-dot locked"></i>Qualified</span><span><i class="legend-dot onair"></i>Program</span></div></div>
       <p id="arduino-status" class="notice subtle" hidden></p>
       <div id="inputs" class="input-grid" aria-label="Six receiver inputs"></div>
