@@ -5,6 +5,7 @@
 #include <SPI.h>
 #include "S3Role.h"
 #include "StationOutput.h"
+#include "S3Remote.h"
 #include "UsbContacts.h"
 #endif
 #include <ESPmDNS.h>
@@ -33,7 +34,11 @@ constexpr bool wiredOnly = false;
 Settings settings;
 datv::Arbitration controller(datv::ArbitrationConfig{});
 datv::ProgramCoordinator programCoordinator;
+#if defined(DATV_BOARD_S3_W5500)
+S3Switcher atemClient;
+#else
 AtemClient atemClient;
+#endif
 WebServer server(80);
 
 struct Event { uint32_t uptimeMs = 0; char message[112]{}; };
@@ -97,8 +102,15 @@ void startSetupAp() {
 
 void beginAtem() {
   programCoordinator.sessionLost();
-  atemClient.disconnect();
   lastConnected = false;
+#if defined(DATV_BOARD_S3_W5500)
+  if (settings.directRemote) {
+    atemClient.beginRemote();
+    logEvent("Direct GVG100 / UART2 38400 8O1 / TX IO1, RX IO44");
+    return;
+  }
+#endif
+  atemClient.disconnect();
   if (settings.atemIp.isEmpty() || !uplinkReady()) return;
   IPAddress remote;
   if (remote.fromString(settings.atemIp) && !atemClient.begin(remote)) {
@@ -124,7 +136,11 @@ void maintainNetwork(uint32_t now) {
         mdnsRunning = MDNS.begin(settings.hostname.c_str());
         if (mdnsRunning) MDNS.addService("http", "tcp", 80);
       }
-      beginAtem();
+      if (!settings.directRemote) beginAtem();
+    } else if (settings.directRemote) {
+      // The UART does not depend on DHCP. An armed transmitter still needs
+      // the management link and will trip checkTxSession on network loss.
+      logEvent("Dashboard network unavailable. ATEM transport remains RS-422.");
     } else {
       noUplinkSince = now;
       atemClient.disconnect();
@@ -175,6 +191,10 @@ datv::ProgramFeedback programFeedback() {
   feedback.inTransition = state.transitionValid && state.inTransition;
   feedback.inFlight = atemClient.pendingCommands();
   feedback.readStation(state);
+  if (settings.directRemote) {
+    feedback.keyIdleId = true;
+    feedback.keyValid = state.dsk[0].valid && state.dsk[0].tieValid && !state.dsk[0].tied;
+  }
   return feedback;
 }
 
@@ -197,9 +217,19 @@ void observeAtem(uint32_t now) {
 
 void runAutomatic(uint32_t now) {
   if (!controller.automatic()) return;
+  if (settings.directRemote &&
+      (!atemClient.connected() || (settings.arbitration.policy == datv::MultiPolicy::W6cx &&
+                                    !programFeedback().keyValid))) {
+    pauseAutomatic("GVG100 feedback lost or DSK 1 tied. Check switcher and resume manually.");
+    return;
+  }
   const auto decision = programCoordinator.route(programFeedback(), controller.selection(), settings.arbitration.policy, now);
   if (decision.action == datv::ProgramAction::None) return;
   if (decision.action == datv::ProgramAction::RestartSession) {
+    if (settings.directRemote) {
+      pauseAutomatic(decision.reason);
+      return;
+    }
     logEvent(decision.reason);
     beginAtem();
     return;
@@ -224,7 +254,8 @@ void runAutomatic(uint32_t now) {
     logEvent(String("Auto requests Program ") + decision.source + " (" + controller.selection().reason + ")");
   } else {
     ++applicationErrors;
-    logEvent("ATEM rejected automatic request; waiting before retry");
+    if (settings.directRemote) pauseAutomatic("GVG100 request failed. Check Program before resuming.");
+    else logEvent("ATEM rejected automatic request; waiting before retry");
   }
 }
 
@@ -283,13 +314,15 @@ const char* armBlocker(const StationOutput::Status& output) {
   if (settings.arbitration.policy != datv::MultiPolicy::W6cx) return "Select the W6CX policy.";
   if (controller.automatic()) return "Pause video automation before arming PTT.";
   if (!ethernetReady() || !f.synchronized || !f.valid || millis() - s.lastRxMs >= 1000)
-    return "Waiting for fresh ATEM Program feedback over Ethernet.";
+    return settings.directRemote ? "Check the dashboard LAN and GVG100 Program feedback." :
+                                   "Waiting for fresh ATEM Program feedback over Ethernet.";
   if (datv::TxGuard::staleInputs(millis(), lastInputPoll)) return "Receiver input polling is stale.";
   if (f.inTransition || f.inFlight) return "Wait for ATEM commands and transitions to finish.";
-  if (!f.keyValid || !s.dsk[0].tieValid) return "Waiting for ATEM version and DSK 1 status and tie feedback.";
+  if (!s.dsk[0].valid || !s.dsk[0].tieValid || (!settings.directRemote && !s.version))
+    return "Waiting for DSK 1 status, tie and protocol feedback.";
   if (s.dsk[0].tied) return "Untie DSK 1 in ATEM Software Control.";
   if (f.keyMoving || f.keyOn) return "Take DSK 1 off air and wait for the fade to finish.";
-  if (!f.clipReady) return "Select a clip in Media Player 2 and check playback feedback.";
+  if (!settings.directRemote && !f.clipReady) return "Select a clip in Media Player 2 and check playback feedback.";
   return nullptr;
 }
 
@@ -305,6 +338,10 @@ void pttAction() {
   if (action != "arm" || !doc["activeHigh"].is<bool>() || !doc["verified"].is<bool>() ||
       !doc["verified"].as<bool>()) {
     jsonError(400, "Select the verified OUT1 active level and confirm the independent cutoff");
+    return;
+  }
+  if (settings.directRemote && (!doc["keyIdVerified"].is<bool>() || !doc["keyIdVerified"].as<bool>())) {
+    jsonError(400, "Confirm the preloaded DSK 1 station ID before arming direct RS-422.");
     return;
   }
   if (const char* blocker = armBlocker(out1.status())) {
@@ -343,8 +380,9 @@ void checkTxSession(uint32_t now) {
   }
   const auto& s = atemClient.state();
   if (!controller.automatic() || !ethernetReady() || !atemClient.connected() ||
-      now - s.lastRxMs >= 1000 || !s.programValid || !s.version ||
-      !s.idClipLoaded || !s.idClipValid || !s.dsk[0].valid || !s.dsk[0].tieValid || s.dsk[0].tied) {
+      now - s.lastRxMs >= 1000 || !s.programValid ||
+      (!settings.directRemote && (!s.version || !s.idClipLoaded || !s.idClipValid)) ||
+      !s.dsk[0].valid || !s.dsk[0].tieValid || s.dsk[0].tied) {
     out1.stop(true);
     pauseAutomatic("W6CX transmitter interlock lost; release OUT1");
   }
@@ -360,6 +398,7 @@ void sendStatus() {
   doc["board"] = board::name;
   if (wiredOnly) doc["capabilities"]["wiredOnly"] = true;
 #if defined(DATV_BOARD_S3_W5500)
+  doc["capabilities"]["s3Remote"] = true;
   auto tx = doc.createNestedObject("ptt");
   const auto output = out1.status();
   const char* blocker = armBlocker(output);
@@ -379,7 +418,7 @@ void sendStatus() {
   auto switcher = doc.createNestedObject("atem");
   const auto& state = atemClient.state();
   const auto& stats = atemClient.stats();
-  switcher["configured"] = !settings.atemIp.isEmpty();
+  switcher["configured"] = settings.directRemote || !settings.atemIp.isEmpty();
   switcher["connected"] = atemClient.connected();
   switcher["status"] = atemClient.statusText();
   switcher["error"] = atemClient.errorText();
@@ -390,15 +429,17 @@ void sendStatus() {
   switcher["inTransition"] = atemClient.connected() && state.transitionValid && state.inTransition;
   if (atemClient.connected() && state.fadeToBlackValid) switcher["fadeToBlack"] = state.fadeToBlack;
   else switcher["fadeToBlack"] = nullptr;
-  switcher["transport"] = "Ethernet";
+  switcher["transport"] = settings.directRemote ? "RS-422" : "Ethernet";
+  if (settings.directRemote) switcher["maxSource"] = 8;
   auto keys = switcher.createNestedArray("dsk");
   for (const auto& key : state.dsk) {
     if (!atemClient.connected() || !key.valid) { keys.add(nullptr); continue; }
     auto status = keys.createNestedObject();
     status["onAir"] = key.onAir;
     status["inTransition"] = key.transitioning;
+    if (key.tieValid) status["tied"] = key.tied;
   }
-  if (atemClient.connected()) {
+  if (!settings.directRemote && atemClient.connected()) {
     auto production = switcher.createNestedObject("production");
     atemClient.production().visit([](void* ctx, const char* name, const int32_t* values, size_t count) {
       auto field = static_cast<JsonObject*>(ctx)->createNestedArray(name);
@@ -486,6 +527,10 @@ void manualAction() {
   DynamicJsonDocument doc(512);
   if (!writeRequest(doc)) return;
   String action = doc["action"].as<String>();
+  if (settings.directRemote && action != "program" && action != "preview" &&
+      action != "dsk1_on" && action != "dsk1_off" && action != "dsk1_auto") {
+    jsonError(409, "Direct GVG100 supports Program, Preview and DSK 1 only"); return;
+  }
   if (action == "production") {
     const auto control = doc["control"].as<JsonString>();
     if (!control.c_str() || control.size() > 32 || strlen(control.c_str()) != control.size() ||
@@ -521,6 +566,9 @@ void manualAction() {
       jsonError(400, "Source must be Black (0) or input 1–10"); return;
     }
     source = doc["source"].as<uint16_t>();
+    if (settings.directRemote && source > 8) {
+      jsonError(400, "GVG100 requires Black or input 1-8"); return;
+    }
   }
   const bool reconnecting = action != "preview" && pauseAutomatic("Manual on-air control; automation paused");
   if (!atemClient.connected()) {
@@ -553,7 +601,8 @@ void setConfig() {
   }
   const bool networkChanged = next.hostname != settings.hostname || next.wifiSsid != settings.wifiSsid || next.wifiPassword != settings.wifiPassword;
   const bool passwordChanged = next.adminPassword != settings.adminPassword;
-  const bool addressChanged = next.atemIp != settings.atemIp;
+  const bool addressChanged = next.directRemote != settings.directRemote ||
+                              (!next.directRemote && next.atemIp != settings.atemIp);
   if (!saveSettings(next)) { ++applicationErrors; jsonError(500, "Settings could not be saved"); return; }
   pauseAutomatic("Settings saved; automation paused for verification");
   settings = next;
@@ -668,6 +717,7 @@ void setup() {
   if (!board::ethernet && settings.wifiSsid.isEmpty()) startSetupAp();
 #endif
   noUplinkSince = millis();
+  if (settings.directRemote) beginAtem();
   configureWeb();
   logEvent("Ready. Automatic switching is paused until explicitly resumed.");
 }

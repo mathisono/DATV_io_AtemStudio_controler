@@ -46,6 +46,15 @@ jobs:
       - name: Compile firmware and embedded web assets
         run: pio run -e ${{ matrix.environment }}
 
+      - name: Retain the Waveshare S3 application for off-air testing
+        if: matrix.environment == 'esp32-s3-w5500' && github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: w6cx-s3-application
+          path: .pio/build/esp32-s3-w5500/firmware.bin
+          if-no-files-found: error
+          retention-days: 14
+
   lattepanda-inputs:
     runs-on: ubuntu-24.04
     steps:

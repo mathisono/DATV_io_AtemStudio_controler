@@ -5,6 +5,7 @@
 
 struct Settings {
   String atemIp;
+  bool directRemote = false;  // S3 standalone only. Saved IP remains available for explicit Ethernet selection.
   String hostname = "datv-atem";
   String wifiSsid;
   String wifiPassword;

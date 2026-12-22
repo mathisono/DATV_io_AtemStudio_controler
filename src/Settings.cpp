@@ -57,6 +57,9 @@ const char* policyName(datv::MultiPolicy policy) {
 
 void settingsToJson(const Settings& settings, JsonObject out, bool withSecrets) {
   out["atemIp"] = settings.atemIp;
+#if defined(DATV_BOARD_S3_W5500)
+  out["atemTransport"] = settings.directRemote ? "rs422" : "ethernet";
+#endif
   out["hostname"] = settings.hostname;
   out["wifiSsid"] = settings.wifiSsid;
   out["wifiPasswordSet"] = !settings.wifiPassword.isEmpty();
@@ -149,6 +152,24 @@ bool settingsFromJson(JsonObjectConst in, Settings& next, String& error, bool lo
     if (rule.enabled && used[rule.source]) { error = "Enabled alarms must map to distinct ATEM inputs"; return false; }
     if (rule.enabled) used[rule.source] = true;
     next.labels[i] = input["label"].as<String>();
+  }
+  if (in.containsKey("atemTransport")) {
+    if (in["atemTransport"] == "ethernet") next.directRemote = false;
+#if defined(DATV_BOARD_S3_W5500)
+    else if (in["atemTransport"] == "rs422") next.directRemote = true;
+#endif
+    else { error = "Unsupported ATEM control transport"; return false; }
+  }
+  if (next.directRemote) {
+    if (in["fallbackSource"].as<uint16_t>() > 8 ||
+        (policy == "conflict" && in["conflictSource"].as<uint16_t>() > 8)) {
+      error = "Use Black or inputs 1-8 for GVG100 routing"; return false;
+    }
+    for (const auto& input : next.arbitration.inputs) {
+      if (input.enabled && input.source > 8) {
+        error = "GVG100 receivers require inputs 2-8"; return false;
+      }
+    }
   }
   next.atemIp = ipText;
   next.hostname = host;

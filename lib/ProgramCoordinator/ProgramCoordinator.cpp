@@ -108,6 +108,8 @@ ProgramDecision fault(const char* reason) {
 
 const char* ProgramCoordinator::idStatus() const {
   switch (id_) {
+    case Id::IdleFadeIn: return "Fading idle DSK 1 on";
+    case Id::IdleOn: return "DSK 1 idle ID on air";
     case Id::FadeIn: return "Fading DSK 1 on";
     case Id::Taking: return "Waiting for Program";
     case Id::Holding: return "DSK 1 ID on air";
@@ -165,8 +167,34 @@ ProgramDecision ProgramCoordinator::route(const ProgramFeedback& f, const Select
   if (idle_ && elapsed < kLossHold) target = kNoSource; // hold the picture
   if (!locked && elapsed >= kLossHold && id_ == Id::Shown) id_ = Id::Ready;
 
+  // Direct S3 GVG100 uses the same preloaded DSK 1 over M/E 1 for
+  // both IDs. Keep the fallback on Program and own only our own fade.
+  if (f.keyIdleId && idle_ && elapsed >= kClipAt && id_ == Id::Ready) {
+    if (!f.keyValid || f.keyOn || f.keyMoving)
+      return fault("Check DSK 1 before the idle ID");
+    if (busy || f.program != target) return decide(f, target, now);
+    id_ = Id::IdleFadeIn;
+    idSince_ = now;
+    return {ProgramAction::FadeId, kNoSource, "Fade idle DSK 1 on over fallback"};
+  }
+  if (id_ == Id::IdleFadeIn) {
+    if (now - idSince_ >= kFadeTimeout) return fault("Idle ID fade unconfirmed");
+    if (!f.keyValid || f.keyMoving || !f.keyOn || f.inFlight) return {};
+    id_ = Id::IdleOn;
+  }
+  if (id_ == Id::IdleOn) {
+    if (!f.keyValid || !f.keyOn || f.keyMoving)
+      return fault("DSK 1 changed externally during idle ID");
+    if (locked) id_ = Id::Taking; // reuse the ID for 5 s from the new live take
+    else if (!idle_ && !busy) {
+      id_ = Id::FadeOut;
+      idSince_ = now;
+      return {ProgramAction::FadeId, kNoSource, "Fade idle DSK 1 off"};
+    }
+  }
+
   if (locked && id_ == Id::Ready) {
-    if (!f.keyValid) return fault("W6CX needs DSK 1 feedback and ATEM version");
+    if (!f.keyValid) return fault("W6CX needs verified DSK 1 feedback");
     if (busy || f.keyMoving) return decide(f, kNoSource, now);
     if (f.keyOn) {
       id_ = Id::Shown; // already on air: do not remove an operator's key
@@ -207,7 +235,7 @@ ProgramDecision ProgramCoordinator::route(const ProgramFeedback& f, const Select
     }
   }
 
-  if (idle_ && elapsed >= kClipAt && clip_ != Clip::Finished) {
+  if (!f.keyIdleId && idle_ && elapsed >= kClipAt && clip_ != Clip::Finished) {
     if (!f.clipReady) return fault("MP2 clip or playback feedback unavailable");
     if ((clip_ == Clip::Cueing || clip_ == Clip::Starting) &&
         now - clipSince_ >= kConfirmationTimeoutMs)

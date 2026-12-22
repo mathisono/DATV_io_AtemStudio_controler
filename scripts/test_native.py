@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
+    "gvg100": ["-Iinclude", "-Ilib/AtemClient/include", "test/native/gvg100_test.cpp"],
     "station-output": ["-Itest/native/s3", "-Iinclude", "test/native/station_output_test.cpp"],
     "usb-contacts": ["-Iinclude", "-DDATV_BOARD_S3_W5500=1", "test/native/usb_contacts_test.cpp"],
     "ptt-permit": ["-Ifirmware/lattepanda-watchdog/src", "test/native/permit_test.cpp"],

@@ -16,6 +16,7 @@ constexpr const char* name = "Waveshare ESP32-S3-POE-ETH-8DI-8DO";
 constexpr std::array<uint8_t, 6> alarmPins{{4, 5, 6, 7, 8, 9}};  // IN1..6
 constexpr bool ethernet = true;
 constexpr bool activeHigh = false;
+constexpr uint8_t remoteTx = 1, remoteRx = 44; // IO1 and RXD pads. Leave TXD0 free for boot.
 constexpr uint8_t modeGuard = 10, standaloneSelect = 11;  // IN7 open, IN8 asserted
 constexpr uint8_t ethIrq = 12, ethMosi = 13, ethMiso = 14, ethSck = 15;
 constexpr uint8_t ethCs = 16, ethReset = 39;

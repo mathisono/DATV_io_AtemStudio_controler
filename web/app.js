@@ -125,6 +125,10 @@
     const canControl = canWrite && !status.capabilities?.monitorOnly && Boolean(status.atem?.connected);
     const atem = status?.atem || {};
     const direct = atem.transport === 'RS-422';
+    const s3 = status?.capabilities?.s3Remote === true;
+    const serialS3 = direct && s3;
+    $('atem-transport-field').hidden = !s3;
+    field('atemTransport').disabled = !s3;
     production.update(status, state.reachable, canControl && !direct && !atem.pendingCommands);
     const limit = atem.maxSource ?? ATEM_INPUT_COUNT;
     $('manual-source').disabled = !canControl;
@@ -133,8 +137,10 @@
       const action = button.dataset.action;
       const source = actionSource(button);
       const key = action.startsWith('dsk') ? atem.dsk?.[Number(action[3]) - 1] : null;
-      button.hidden = direct && ['cut', 'auto', 'ftb'].includes(action);
+      button.hidden = (direct && ['cut', 'auto', 'ftb'].includes(action)) ||
+        (serialS3 && (action === 'mix' || action.startsWith('dsk2')));
       button.disabled = !canControl || button.hidden ||
+        (serialS3 && (atem.pendingCommands || atem.inTransition || (key && key.tied !== false))) ||
         (needsSource(action) && (!Number.isInteger(source) || source < 0 || source > limit)) ||
         (action === 'mix' && Boolean(atem.inTransition)) ||
         (action.startsWith('dsk') && (!key || key.inTransition));
@@ -143,7 +149,9 @@
     const station = status?.config?.multiPolicy === 'w6cx';
     $('resume-auto').textContent = station && status.ptt ? 'Video auto only' : 'Resume auto';
     $('resume-auto').disabled = !canControl || status.mode === 'auto' || usb?.fresh === false ||
-      (station && (direct || !atem.dsk?.[0] || atem.dsk[0].inTransition || !atem.version));
+      (serialS3 && Boolean(atem.pendingCommands)) ||
+      (station && (!atem.dsk?.[0] || atem.dsk[0].inTransition ||
+        (serialS3 ? atem.dsk[0].tied !== false : direct || !atem.version)));
     const tx = status?.ptt;
     const releasing = tx && !tx.armed && (tx.released === false || tx.applied);
     $('tx-bar').hidden = !tx || ((!station || $('view-control').hidden) && !tx.armed && !releasing && !tx.fault);
@@ -322,7 +330,14 @@
 
   function updatePolicyHelp() {
     const policy = field('multiPolicy').value;
-    $('policy-help').textContent = policyText[policy] || '';
+    const remote = state.status?.capabilities?.s3Remote && field('atemTransport').value === 'rs422';
+    field('atemIp').closest('label').hidden = Boolean(remote);
+    $('atem-transport-help').textContent = remote ?
+      'IO1 TX · GPIO44 RX · 38400 8O1. Use Black or inputs 1–8. Ethernet serves the dashboard only.' :
+      'The W5500 serves this dashboard in both modes.';
+    $('policy-help').textContent = remote && policy === 'w6cx' ?
+      'First lock holds. DSK 1 opens the session. After the last loss, hold 10 s, take fallback, fade DSK 1 over fallback at 1:10 and release OUT1 at 4:10.' :
+      policyText[policy] || '';
     $('conflict-source-label').hidden = policy !== 'conflict';
     field('switchIntervalSec').closest('label').hidden = policy === 'w6cx';
     $('interval-help').textContent = policy === 'priority' ? 'Stored for the other policies; ignored by priority selection.' : policy === 'conflict' ? 'Continuous multiple-lock delay. 300 seconds = 5 minutes.' : 'Dwell time between locked inputs. 300 seconds = 5 minutes.';
@@ -335,6 +350,7 @@
     for (const key of ['atemIp', 'hostname', 'wifiSsid', 'acquireMs', 'releaseMs', 'switchIntervalSec', 'multiPolicy', 'conflictSource', 'fallbackSource']) {
       field(key).value = config[key] == null ? '' : String(config[key]);
     }
+    field('atemTransport').value = config.atemTransport || 'ethernet';
     field('respectExternalControl').checked = Boolean(config.respectExternalControl);
     field('wifiPassword').value = '';
     field('clearWifiPassword').checked = false;
@@ -472,9 +488,11 @@
     if (isAuto && !monitorOnly && policy === 'w6cx' && idle > 0) {
       $('automation-reason').textContent = 'No receiver is qualified. A new qualified lock cancels the idle sequence.';
     }
-    $('station-sequence').textContent = policy === 'w6cx' && status.atem?.transport === 'RS-422' ?
+    const keyId = status.capabilities?.s3Remote && status.atem?.transport === 'RS-422';
+    $('station-sequence').textContent = policy === 'w6cx' && status.atem?.transport === 'RS-422' && !keyId ?
       'W6CX requires Ethernet control.' : [automatic.id, idle > 240000 ? 'Holding picture · ' + duration(idle - 240000) :
-      idle > 180000 ? 'Fallback · MP2 in ' + duration(idle - 180000) : automatic.idle,
+      idle > 180000 ? (keyId ? 'Fallback · DSK 1 ID in ' : 'Fallback · MP2 in ') + duration(idle - 180000) :
+        (automatic.idle || (keyId && policy === 'w6cx' ? 'Direct GVG100 · IDs via DSK 1 over M/E 1' : '')),
       idle > 0 ? (status.ptt?.armed ? 'PTT release in ' : 'Idle ends in ') + duration(idle) : ''].filter(Boolean).join(' · ');
     $('eligible-count').textContent = `${eligible} eligible ${eligible === 1 ? 'input' : 'inputs'}`;
     const remaining = number(automatic.remainingMs);
@@ -570,8 +588,14 @@
     if (mappings.some((mapping) => !mapping.querySelector('.map-label').value.trim())) throw new Error('Give each receiver a label before saving.');
     const enabledSources = mappings.filter((mapping) => mapping.querySelector('.map-enabled').checked).map((mapping) => mapping.querySelector('.map-source').value);
     if (field('multiPolicy').value === 'w6cx' && enabledSources.includes('10')) throw new Error('W6CX reserves SDI 10 for the multiview return.');
+    const port = state.status?.capabilities?.s3Remote ? field('atemTransport').value : '';
+    if (port === 'rs422' && (enabledSources.some(s => Number(s) > 8) ||
+        Number(field('fallbackSource').value) > 8 ||
+        (field('multiPolicy').value === 'conflict' && Number(field('conflictSource').value) > 8)))
+      throw new Error('Direct RS-422 supports Black and inputs 1–8. Check receiver and fallback selections.');
     if (new Set(enabledSources).size !== enabledSources.length) throw new Error('Enabled receivers must map to different ATEM inputs.');
     return {
+      ...(port ? {atemTransport:port} : {}),
       atemIp, hostname: field('hostname').value.trim(), wifiSsid: field('wifiSsid').value,
       wifiPassword, adminPassword, clearWifiPassword: field('clearWifiPassword').checked,
       acquireMs: Number(field('acquireMs').value), releaseMs: Number(field('releaseMs').value),
@@ -591,9 +615,11 @@
   $('tx-arm').addEventListener('click', () => {
     const level = $('tx-level').value;
     const fault = state.status?.ptt?.fault ? 'Previous fault. Verify OUT1 has physically released. ' : '';
-    if (!level || !window.confirm(fault + 'Arm transmitter OUT1 (P0 active ' + level + ')? Confirm the tested output level and independent cutoff. A qualified receiver can key immediately.')) return;
+    const serial = state.status?.capabilities?.s3Remote && state.status?.atem?.transport === 'RS-422';
+    const idCheck = serial ? 'Confirm Media Player 1 feeds the correct station graphic to DSK 1 for both IDs. GVG100 cannot check fill or key content. ' : '';
+    if (!level || !window.confirm(fault + idCheck + 'Arm transmitter OUT1 (P0 active ' + level + ')? Confirm the tested output level and independent cutoff. A qualified receiver can key immediately.')) return;
     $('tx-level').value = '';
-    mutate('/api/ptt', {action:'arm', activeHigh:level === 'high', verified:true}, 'Arming requested.');
+    mutate('/api/ptt', {action:'arm', activeHigh:level === 'high', verified:true, ...(serial ? {keyIdVerified:true} : {})}, 'Arming requested.');
   });
   $('tx-release').addEventListener('click', () => mutate('/api/ptt', {action:'release'}, 'Release requested.'));
   $('manual-source').addEventListener('change', updateAvailability);

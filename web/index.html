@@ -113,6 +113,13 @@
         <fieldset class="panel" id="settings-fields" disabled>
           <legend class="sr-only">Controller settings</legend>
           <section class="settings-section"><div class="settings-heading"><h2>Network</h2><p id="os-network-help" hidden>Configure Ethernet, Wi-Fi, and the computer hostname in Linux Mint.</p><p>Connect the controller and switcher to the same reachable network.</p></div><div class="form-grid">
+            <label id="atem-transport-field" hidden>ATEM control
+              <select name="atemTransport">
+                <option value="ethernet">Ethernet · UDP 9910</option>
+                <option value="rs422">Direct RS-422 · GVG100</option>
+              </select>
+              <small id="atem-transport-help">The W5500 serves this dashboard in both modes.</small>
+            </label>
             <label>ATEM IPv4 address<input name="atemIp" id="setting-atem-ip" type="text" inputmode="decimal" placeholder="192.168.1.240" maxlength="15" spellcheck="false"><small>Applies immediately. Leave blank until the switcher address is known.</small></label>
             <label>Controller hostname<input name="hostname" type="text" maxlength="31" pattern="[A-Za-z0-9]([A-Za-z0-9-]{0,29}[A-Za-z0-9])?" required spellcheck="false"><small>1–31 letters, numbers and hyphens. Network changes require a restart.</small></label>
             <label>Wi-Fi network name<input name="wifiSsid" type="text" maxlength="32" spellcheck="false"><small>Used when the selected hardware uses Wi-Fi.</small></label>

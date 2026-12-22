@@ -67,7 +67,65 @@ static void firstLockOrder() {
   sample(413000, 1, 2, 1); // simultaneous loss and acquisition
 }
 
+static void directSerialId() {
+  for (int scenario = 0; scenario != 4; ++scenario) {
+    ProgramCoordinator c;
+    ProgramFeedback f;
+    f.keyIdleId = f.valid = f.synchronized = f.keyValid = true;
+    f.generation = 1;
+    f.program = 1;
+    auto step = [&](uint32_t t, bool lock) {
+      const auto now = UINT32_MAX - 81000 + t;
+      Selection selection{};
+      selection.source = lock ? 4 : 1;
+      selection.eligibleCount = lock;
+      c.observe(f, true, true);
+      auto d = c.route(f, selection, MultiPolicy::W6cx, now);
+      if (d.action == A::Request) c.recordAttempt(d.source, true, now);
+      assert(d.action != A::PlayClip && d.action != A::CueClip);
+      return d;
+    };
+    assert(step(0, true).action == A::FadeId);
+    f.keyOn = true;
+    assert(step(100, true).source == 4);
+    f.program = 4;
+    assert(step(200, true).action == A::None);
+    assert(step(5200, true).action == A::FadeId);
+    f.keyOn = false;
+    step(5300, true);
+    step(6000, false);
+    assert(step(16000, false).source == 1);
+    f.program = 1;
+    assert(step(75999, false).action == A::None && c.requestPtt());
+    if (scenario == 3) {
+      f.keyOn = true; // never toggle an operator's ID off
+      assert(step(76000,false).action == A::PauseUnconfirmed);
+      continue;
+    }
+    assert(step(76000, false).action == A::FadeId);
+    f.keyMoving = true;
+    assert(step(76100, scenario == 2).action == A::None);
+    f.keyOn = true;
+    f.keyMoving = false;
+    if (scenario == 0) {
+      assert(step(76400, false).action == A::None);
+      assert(step(255999, false).action == A::None && c.requestPtt());
+      assert(step(256000, false).action == A::FadeId && !c.requestPtt());
+      f.keyOn = false;
+      assert(step(256100, false).action == A::None && !c.requestPtt());
+    } else {
+      if (scenario == 1) step(76400, false);
+      assert(step(76900, true).source == 4 && c.requestPtt());
+      f.program = 4;
+      step(77000, true);
+      assert(step(81999, true).action == A::None);
+      assert(step(82000, true).action == A::FadeId);
+    }
+  }
+}
+
 int main() {
+  directSerialId();
   firstLockOrder();
   ArbitrationConfig config;
   config.policy = MultiPolicy::W6cx;

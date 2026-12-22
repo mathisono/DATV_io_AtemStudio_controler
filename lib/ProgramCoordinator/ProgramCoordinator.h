@@ -15,6 +15,7 @@ struct ProgramFeedback {
   size_t inFlight = 0;
   bool keyValid = false, keyOn = false, keyMoving = false;
   bool clipReady = false, playing = false, cued = false;
+  bool keyIdleId = false; // Explicit S3 direct serial profile only.
 
   template<class State>
   void readStation(const State& state) {
@@ -78,7 +79,7 @@ class ProgramCoordinator {
   }
 
  private:
-  enum class Id { Ready, FadeIn, Taking, Holding, FadeOut, Shown };
+  enum class Id { Ready, FadeIn, Taking, Holding, FadeOut, Shown, IdleFadeIn, IdleOn };
   enum class Clip { Waiting, Cueing, Starting, Playing, Finished };
   Id id_ = Id::Ready;
   Clip clip_ = Clip::Waiting;
