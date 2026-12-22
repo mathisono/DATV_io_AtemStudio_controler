@@ -28,7 +28,9 @@ automation. The 7000's 9-pin and 7100's 15-pin GPI connectors are not interchang
 
 The configured receiver alarm must represent valid decoded video. Video connects
 directly from each receiver to the ATEM. Control uses Ethernet (UDP **9910**) by
-default. On Linux Mint, [direct RS-422 control](docs/serial-control.md) connects
+default. The [standalone Waveshare RS-422 profile](docs/s3-rs422.md) uses
+the IO1/RXD pads and an isolated converter for direct ATEM control.
+On Linux Mint, [direct RS-422 control](docs/serial-control.md) connects
 a separate USB RS-422 adapter to the switcher's **REMOTE** port in GVG mode.
 With the default input driver, the onboard Arduino reads all six contacts.
 
@@ -79,6 +81,14 @@ save writes version 2. Setup always uses the actual ATEM input numbers.
 
 ## Direct RS-422 control
 
+**Standalone Waveshare S3** · Select **Setup → ATEM control → Direct RS-422 · GVG100**
+after checking the [pin-to-pin wiring and commissioning guide](docs/s3-rs422.md).
+The S3 drives M/E 1 Program, Preview and DSK 1 using the Waveshare TTL TO RS422 (B).
+W6CX uses DSK 1 for the opening and idle IDs over the selected picture.
+The LAN serves the dashboard. Serial supports Black and inputs 1–8.
+
+### Linux Mint serial option
+
 The [setup and command guide](docs/serial-control.md) covers Program, Preview,
 Mix to source and DSK 1 on the LattePanda. The serial profile supports Black
 and inputs 1–8. DSK 2 requires the optional Ethernet connection. Direct serial
@@ -118,7 +128,7 @@ Choosing **Video auto only** or **Resume auto** leaves PTT disarmed.
 | First qualified lock | Fade DSK 1 on, wait for feedback, then take the current route. Fade the ID off five seconds after Program confirmation. |
 | One qualified receiver | Take its mapped input. |
 | Two or more qualified receivers | Stay on the first qualified receiver. On qualified loss, take the longest-waiting qualified receiver without restarting the ID or PTT timer. |
-| Last qualified lock drops | Hold for 10 seconds, then take fallback. At 1:10 cue and play MP2, then take its fill once playback is confirmed. |
+| Last qualified lock drops | Hold for 10 seconds, then take fallback. At 1:10 fade DSK 1 over fallback on S3 RS-422. Over Ethernet, cue MP2 and take its fill after playback confirmation. |
 | A lock returns during idle | Cancel idle. After the ten-second hold, start a fresh ID. |
 | Idle reaches 4:10 | Return to fallback and disarm standalone OUT1. Video Auto can continue. |
 | Manual on-air action, settings save or lost switcher feedback | Pause W6CX and cancel any OUT1 request. External Program changes also pause by default. |
@@ -222,7 +232,7 @@ Select the same production standard on the ATEM and every source. A Pi sending
 converter if the Pi cannot produce the selected format. The six receivers connect
 directly by decoded SDI, not ASI. A qualified alarm does not prove a valid picture.
 
-The controller operates M/E 1 over Ethernet or the Mint RS-422 driver. Set the connector and video standard
+The controller operates M/E 1 over Ethernet or the S3 or Mint RS-422 driver. Set the connector and video standard
 in ATEM Software Control. See the [Blackmagic ATEM Production Studio Switchers
 manual](https://documents.blackmagicdesign.com/UserManuals/ATEM_Production_Studio_Switchers_Manual.pdf?_v=1733817610000#page=9)
 and [Blackmagic ATEM developer resources](https://www.blackmagicdesign.com/developer/products/atem/resources).

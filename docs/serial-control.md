@@ -1,6 +1,8 @@
 # Direct ATEM control over RS-422
 
-For serial Auto, choose a policy other than W6CX. The W6CX sequence requires Ethernet for DSK feedback and Media Player 2.
+For **standalone Waveshare** see [direct S3 GVG100 wiring and W6CX setup](s3-rs422.md).
+The following instructions cover **Linux Mint**. For Mint serial Auto choose
+a policy other than W6CX. The Mint W6CX sequence requires Ethernet for MP2.
 
 **Bench target:** LattePanda 3 Delta running Linux Mint → USB to full-duplex
 RS-422 adapter → rear DE-9 **REMOTE** on the ATEM 1 M/E Production Studio 4K.

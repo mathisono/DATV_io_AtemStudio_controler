@@ -1,7 +1,13 @@
 # W6CX automatic switching and transmitter supervision
 
 In **Setup → Multiple-lock policy**, choose **W6CX · First lock + DSK 1 ID**. This is the default for new setups. Saved policies are preserved.
-Use ATEM Ethernet on M/E 1. Mint, Olimex and the generic ESP32 can run the
+On M/E 1 choose [direct standalone S3 RS-422](s3-rs422.md) or Ethernet.
+The timing below uses MP2 for Ethernet only. In S3 serial mode preload
+Media Player 1 fill/key into untied DSK 1 and verify the still for both IDs.
+At 1:10 the S3 fades DSK 1 on over fallback. A returning lock uses that ID
+for five seconds from the live take. Without a return, OUT1 disarms at
+4:10 and the controller requests DSK 1 off. Check the [serial test procedure](s3-rs422.md#off-air-acceptance).
+Mint, Olimex and the generic ESP32 can run the
 video sequence. Only a [standalone Waveshare S3](esp32-s3.md) controls OUT1.
 In USB mode Mint owns the switcher; the S3 cannot key the transmitter.
 
@@ -106,7 +112,7 @@ The log omits addresses, credentials, tokens, free text and receiver labels.
    contact. Select the measured P0 polarity at each arm. Never use an
    unverified polarity with a transmitter attached.
 3. With Auto paused and a synchronized ATEM, verify that DSK 1 is off and
-   untied and MP2 reports a clip. Select **Arm PTT + Auto** and confirm.
+   untied. Verify the DSK graphic on serial or MP2 clip on Ethernet. Select **Arm PTT + Auto** and confirm.
    An existing qualified lock can assert OUT1 immediately. Observe the
    physical load independently; the dashboard is not an RF tally.
 4. Exercise one, two, one, then zero qualified inputs. Time all three

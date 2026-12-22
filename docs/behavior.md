@@ -37,7 +37,7 @@ the lowest IN number. A short dropout within the release filter keeps a
 receiver’s place. After confirmed loss it must qualify again at the back.
 The order persists during manual pause while samples remain valid. Reset,
 reconfiguration and loss of valid input history clear that order.
-SDI 10 is reserved for manual multiview. W6CX requires Ethernet. The original three policies below remain selectable.
+SDI 10 is reserved for manual multiview. Use Ethernet or the [standalone S3 RS-422 profile](s3-rs422.md) for W6CX. The original three policies below remain selectable.
 
 ## One or no qualified lock (original policies)
 

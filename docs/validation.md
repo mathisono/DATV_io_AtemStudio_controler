@@ -25,6 +25,7 @@ network traffic to a real ATEM. The 30 control scenario groups are supplemented 
 | Area | Checked behavior |
 | --- | --- |
 | Waveshare OUT1 | The real output task runs against a simulated clock and TCA9554. Tests cover missed startup release, both polarities, latch preload, preservation of P1–P7, cancellation during I²C, readback mismatch, bus loss, recovery, unexpected reset, heartbeat and the idle deadline. |
+| Direct S3 GVG100 | A simulated peer checks read and write frames, stale or mismatched replies, transition and tie blocks, unconfirmed writes and no replay. Station tests exercise both IDs, return during an idle fade and the 4:10 release. Verify UART waveforms, DE-9 pins and key behavior on hardware. |
 | W6CX first lock | Tests cover ordered handoffs, same-poll ties, lock chatter, reacquisition, pause, six simultaneous inputs, rollover, DSK timing and UDP commands. |
 | W6CX bench log | Dashboard tests check arming guidance, release and fault states, loss of connection and CSV column values. Unknown readings stay blank, and the log uses no control requests. |
 | S3 boot and USB | Stable selector vs open, ambiguous or bouncing inputs; contact filtering across timer wrap, malformed and fragmented Q1 frames, recovery and mask order. Mint tests cover IN2 → SDI 3 and stale USB disarming. See [hardware checks](esp32-s3.md). |

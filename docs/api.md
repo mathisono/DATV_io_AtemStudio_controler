@@ -71,6 +71,18 @@ This routes Program to AUX 2. See the [control names, units and limits](producti
 invalid arguments, 409 indicates unavailable feedback, pending work or a mode
 interlock. An accepted change pauses automation; no action is queued for later.
 
+## Direct Waveshare REMOTE
+
+When `capabilities.s3Remote` is true, `config.atemTransport` selects
+`ethernet` (default) or `rs422`. Omitting the field preserves the selection.
+In RS-422 mode the S3 accepts only Program, Preview (0–8) and DSK 1
+On, Off or Auto. The Mix and optional Ethernet DSK 2 options above are
+Linux-specific in serial mode. GVG100 returns `atem.version` zero.
+Require the measured key status with `atem.dsk[0].tied` false.
+Direct S3 W6CX uses that key for both IDs. Include `keyIdVerified: true`
+in the arm request after visually checking the preloaded DSK 1 graphic.
+See [cable, limits and watchdog tests](s3-rs422.md).
+
 ## W6CX
 
 See the [sequence, arming prerequisites and off-air checks](w6cx.md).
@@ -115,7 +127,7 @@ object. Ordinary configuration writes do not return stored passwords.
 | `adminPassword` | Optional new 12–63 character password; blank/omitted preserves the current one |
 | `acquireMs`, `releaseMs` | Integers, 0–60,000 |
 | `switchIntervalSec` | Integer, 1–86,400 |
-| `multiPolicy` | `w6cx` (Ethernet; SDI 10 reserved), `round_robin`, `priority` or `conflict` |
+| `multiPolicy` | `w6cx` (Ethernet or direct S3 RS-422, SDI 10 reserved), `round_robin`, `priority` or `conflict` |
 | `conflictSource`, `fallbackSource` | Integers, 0–10 (Black, Pi or SDI) |
 | `respectExternalControl` | Boolean |
 | `inputs` | Exactly six objects, in physical alarm-channel order |

@@ -8,7 +8,7 @@ the small ESP32-S3-ETH and the relay variants are not this pin profile.
 | Boot selection | Who controls the ATEM? | Where is the dashboard? |
 | --- | --- | --- |
 | Leave IN7 and IN8 open (default) | Mint; the S3 only answers USB input queries | Mint, port 8080 |
-| Leave IN7 open and assert IN8 before reset | S3 over W5500, UDP 9910 | S3 Ethernet address, port 80 |
+| Leave IN7 open and assert IN8 before reset | S3 over UDP 9910 or [UART2 GVG100](s3-rs422.md) | S3 Ethernet address, port 80 |
 
 Use a maintained switch on **field input IN8**, not a short across bare GPIO.
 The selector expects IN7 HIGH and IN8 LOW **at the MCU** after 100 ms settling
@@ -18,6 +18,10 @@ a stuck active input can select standalone at reset. Settings and credentials
 are separate on each host. Stop Mint before switching to standalone. Changing
 the switch or disconnecting USB does not change roles while powered; **reset
 or power-up samples again**. Both controllers start with Auto paused.
+
+Select **Setup → ATEM control** for Ethernet or [direct RS-422](s3-rs422.md).
+The same build supports both. Direct uses IO1 TX and RXD GPIO44 RX with
+an isolated 3.3 V converter. The LAN still serves the dashboard.
 
 ## Power and contacts
 
