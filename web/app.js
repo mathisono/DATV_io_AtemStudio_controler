@@ -13,13 +13,13 @@
   const cards = [];
   const mappings = [];
   const policyText = {
-    w6cx: 'First lock: fade DSK 1 on, take Program, then fade off after 5 s. Two or more locks: take SDI 10. Last lock lost: hold 10 s, then fallback. Play MP2 at 1:10; release armed OUT1 at 4:10.',
+    w6cx: 'Keep the first qualified receiver. On loss, take the longest-waiting lock. IN1–IN6 order breaks ties. Show DSK 1 for 5 s after the first take. After the last loss, hold for 10 s, take fallback, cue MP2 at 1:10 and release OUT1 at 4:10.',
     round_robin: 'Rotate between qualified, enabled inputs. The interval starts when more than one input is qualified.',
     priority: 'Select the qualified, enabled input with the lowest priority number. The interval is not used.',
     conflict: 'If two or more inputs remain qualified for the full delay, take the selected source. A single remaining qualified input resumes normal selection.'
   };
   const automaticReasonText = {
-    multiview: 'Multiple receivers qualified · SDI 10 multiview return.',
+    first_lock: 'Holding the first qualified receiver. Others wait in lock order.',
     manual: 'Automatic routing is paused. Resume auto when ready.',
     single_lock: 'Following the one receiver with a qualified GPI input.',
     round_robin: 'Multiple GPI inputs are qualified. Rotating through their mapped sources.',

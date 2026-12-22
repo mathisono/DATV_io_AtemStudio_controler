@@ -25,6 +25,7 @@ network traffic to a real ATEM. The 30 control scenario groups are supplemented 
 | Area | Checked behavior |
 | --- | --- |
 | Waveshare OUT1 | The real output task runs against a simulated clock and TCA9554. Tests cover missed startup release, both polarities, latch preload, preservation of P1–P7, cancellation during I²C, readback mismatch, bus loss, recovery, unexpected reset, heartbeat and the idle deadline. |
+| W6CX first lock | Tests cover ordered handoffs, same-poll ties, lock chatter, reacquisition, pause, six simultaneous inputs, rollover, DSK timing and UDP commands. |
 | W6CX bench log | Dashboard tests check arming guidance, release and fault states, loss of connection and CSV column values. Unknown readings stay blank, and the log uses no control requests. |
 | S3 boot and USB | Stable selector vs open, ambiguous or bouncing inputs; contact filtering across timer wrap, malformed and fragmented Q1 frames, recovery and mask order. Mint tests cover IN2 → SDI 3 and stale USB disarming. See [hardware checks](esp32-s3.md). |
 | Alarm arbitration | Eight scenario groups: acquisition/release filtering, five-minute rotation, all six channels, source loss, priority/mapping, fixed conflict output, manual/reconfigure behavior, electrical inversion/disabled inputs, and wrapping timers |
@@ -96,7 +97,7 @@ The following remain to be established on the delivered equipment:
 4. ATEM handshake/command interoperability with the switcher's installed
    firmware and actual Program output for each requested source.
 5. Pi HDMI picture on input 1, ProView SDI pictures on 2–7 at 1080i59.94,
-   and manual selection of spare inputs 8–9 and the external multiview on 10.
+   and manual selection of spare inputs 8–9 and the ATEM Multi View loopback on 10.
 6. Manual takeover under packet loss, including an unacknowledged automatic command,
    concurrent control from Blackmagic Software Control, and reconnection.
 7. Display layout and operation in the actual desktop/mobile browsers used by the

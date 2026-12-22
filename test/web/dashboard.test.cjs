@@ -293,9 +293,17 @@ function submit() { get('settings-form').dispatchEvent(new window.Event('submit'
     assert.equal(field('wifiSsid').closest('label').hidden, false, 'ESP32 setup remains available');
     status.config.multiPolicy = 'w6cx';
     status.atem.version = 0x2001c;
-    status.atem.program = 10;
-    status.automatic.reason = 'multiview';
+    status.mode = 'auto';
+    status.atem.program = 2;
+    status.automatic.reason = 'first_lock';
+    status.automatic.eligibleCount = 2;
     status.automatic.remainingMs = 0;
+    await refresh();
+    assert.match(get('automation-reason').textContent, /first qualified receiver/);
+    assert.equal(get('program-source').textContent, 'Input 2');
+    assert.equal(get('policy-timer').hidden, true);
+    status.atem.program = 10;
+    status.automatic.reason = 'manual';
     status.ptt = {ready:false, armed:false, applied:false, released:true, fault:false,
       blockedBy:'Untie DSK 1 in ATEM Software Control.'};
     status.mode = 'manual';

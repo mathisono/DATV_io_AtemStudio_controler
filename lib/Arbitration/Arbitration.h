@@ -11,7 +11,7 @@ constexpr uint16_t kFirstReceiverSource = 2;  // Input 1 is the Raspberry Pi (HD
 constexpr uint16_t kAtemInputCount = 10;
 constexpr uint16_t kNoSource = 0xffff;
 
-constexpr uint16_t kMultiviewSource = 10;  // Dedicated external SDI return
+constexpr uint16_t kMultiviewSource = 10;  // ATEM SDI Multi View loopback, reserved for manual use
 enum class MultiPolicy : uint8_t { RoundRobin, Priority, Conflict, W6cx };
 
 struct InputRule {
@@ -66,6 +66,9 @@ class Arbitration {
   ArbitrationConfig config_;
   std::array<InputState, kInputCount> states_{};
   std::array<Qualification, kInputCount> qualification_{};
+  // FIFO of contacts acquiring or holding lock. Only qualified entries can win.
+  std::array<uint8_t, kInputCount> arrival_{};
+  std::size_t arrivals_ = 0;
   Selection selection_{};
   bool automatic_ = false;
   bool competing_ = false;

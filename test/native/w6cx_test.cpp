@@ -2,11 +2,73 @@
 #include <TxGuard.h>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 
 using namespace datv;
 using A = ProgramAction;
 
+static void firstLockOrder() {
+  ArbitrationConfig config;
+  config.policy = MultiPolicy::W6cx;
+  config.acquireMs = 1000;
+  config.releaseMs = 2000;
+  config.fallbackSource = 1;
+  for (unsigned i = 0; i < kInputCount; ++i) {
+    config.inputs[i].source = i + 2;
+    config.inputs[i].priority = i + 1;
+  }
+  config.inputs[3].enabled = false;
+  Arbitration a(config);
+  const uint32_t start = UINT32_MAX - 1600;
+  auto sample = [&](uint32_t t, unsigned mask, uint16_t source, unsigned count) {
+    std::array<bool, kInputCount> high{};
+    for (unsigned i = 0; i < kInputCount; ++i) high[i] = mask & (1u << i);
+    a.sample(high, start + t);
+    assert(a.selection().source == source && a.selection().eligibleCount == count);
+    assert(a.selection().remainingMs == 0);
+    if (count > 1 && a.automatic()) assert(!std::strcmp(a.selection().reason, "first_lock"));
+  };
+  // RX6 beats lower channel numbers even if several qualify in one poll.
+  // RX1's failed acquisition costs its place. RX4 is disabled.
+  sample(0, 0b101001, kNoSource, 0);
+  sample(150, 0b101100, kNoSource, 0);
+  sample(250, 0b101101, kNoSource, 0);
+  sample(1300, 0b101101, kNoSource, 3);
+  a.setAutomatic(true, start + 1300);
+  assert(a.selection().source == 7);
+  sample(1400, 0b001101, 7, 3);
+  sample(3399, 0b101101, 7, 3);  // short dropout across rollover
+  sample(400000, 0b001101, 7, 3); // never rotate
+  sample(401999, 0b001101, 7, 3);
+  sample(402000, 0b001101, 4, 2); // RX3 arrived ahead of RX1
+  sample(402001, 0b100101, 4, 2);
+  sample(403001, 0b100101, 4, 3); // RX6 returns at the back
+  a.setAutomatic(false, start + 403002);
+  sample(403100, 0b100001, kNoSource, 3);
+  sample(405100, 0b100001, kNoSource, 2);
+  a.setAutomatic(true, start + 405100);
+  sample(405101, 0b100001, 2, 2);
+  sample(405102, 0b000001, 2, 2);
+  sample(407102, 0b000001, 2, 1); // waiting receiver disappeared
+  sample(407103, 0, 2, 1);
+  sample(409103, 0, 1, 0);
+
+  // All six contacts may arrive together. Break ties in IN1–IN6 order.
+  config.inputs[3].enabled = true;
+  config.inputs[0].priority = 6;
+  config.inputs[5].priority = 1;
+  config.acquireMs = config.releaseMs = 0;
+  sample(410000, 32, 1, 0);
+  sample(411000, 32, 7, 1);
+  a.configure(config, start + 412000);
+  a.setAutomatic(true, start + 412000);
+  for (unsigned i = 0; i < kInputCount; ++i)
+    sample(412000 + i, 63u << i, 2 + i, kInputCount - i);
+  sample(413000, 1, 2, 1); // simultaneous loss and acquisition
+}
+
 int main() {
+  firstLockOrder();
   ArbitrationConfig config;
   config.policy = MultiPolicy::W6cx;
   config.acquireMs = config.releaseMs = 0;
@@ -34,20 +96,21 @@ int main() {
   assert(step(500, 3).action == A::None);
   f.keyMoving = false;
   f.keyOn = true;
-  assert(step(1000, 3).source == 10); // no obsolete receiver take
-  f.program = 10;
+  assert(step(1000, 3).source == 2); // RX2 joined during the opening ID
+  f.program = 2;
   assert(step(1500, 3).action == A::None);
-  assert(step(2000, 2).source == 3);
+  assert(step(2000, 2).source == 3 && c.requestPtt());
+  assert(c.idleRemaining(origin + 2000) == 0);
   f.program = 3;
   assert(step(6499, 2).action == A::None);
   assert(step(6500, 2).action == A::FadeId);
   f.keyMoving = true;
-  assert(step(6625, 3).source == 10);
-  f.program = 10;
+  assert(step(6625, 3).action == A::None); // RX1 cannot preempt RX2
+  assert(step(6700, 1).source == 2); // handoff while DSK 1 fades out
+  f.program = 2;
   f.keyMoving = f.keyOn = false;
   assert(step(6800, 3).action == A::None);
-  assert(step(7300, 1).source == 2);
-  f.program = 2;
+  assert(step(7300, 1).action == A::None);
   assert(step(7400, 0).action == A::None);
   assert(step(17399, 1).action == A::None); // no second ID during grace
   assert(c.idleRemaining(origin + 17399) == 0 && c.requestPtt());
@@ -114,5 +177,5 @@ int main() {
     assert(guard.armed == returns && guard.requested == returns && !guard.fault);
     guard.stop();
   }
-  std::puts("PASS: W6CX first take, multiview, loss holds, MP2, idle cutoff and heartbeat");
+  std::puts("PASS: W6CX first lock, FIFO handoff, loss holds, MP2, idle cutoff and heartbeat");
 }

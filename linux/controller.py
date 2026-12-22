@@ -217,7 +217,7 @@ class Controller:
                 raise ValueError("Mode must be auto or manual")
             if self.remote and body["mode"] == "auto":
                 if self.config["multiPolicy"] == "w6cx":
-                    raise ControlError(409, "W6CX needs ATEM Ethernet for DSK 1 and SDI 10; choose a different policy for RS-422")
+                    raise ControlError(409, "W6CX needs ATEM Ethernet for DSK 1 and Media Player 2. Choose another policy for RS-422.")
                 self._sync_remote()
                 sources = [r["source"] for r in self.config["inputs"] if r["enabled"]]
                 sources.append(self.config["fallbackSource"])

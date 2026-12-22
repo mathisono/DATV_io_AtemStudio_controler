@@ -52,7 +52,7 @@ or power-up samples again**. Both controllers start with Auto paused.
 
 For a custom carrier, reproduce this map with protected, active-low inputs
 and idle-high bias on the MCU side. Keep GPIO19/20 for USB. HDMI 1 stays
-with the Raspberry Pi. Inputs 8–9 are spare. Reserve SDI 10 for an external multiview return.
+with the Raspberry Pi. Inputs 8–9 are spare. Reserve SDI 10 for the ATEM’s manual SDI Multi View loopback.
 
 ## Flash once
 

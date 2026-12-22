@@ -128,8 +128,18 @@ class NativeIntegration(unittest.TestCase):
         report(5200, key(0), ack=3)
         c.call("inputs", 58, 1, 5300)
         report(5300)
-        self.assertEqual(commands()[-1], b"CPgI" + bytes([0,0,0,10]))
-        report(5400, pgm(10), ack=4)
+        self.assertEqual(len(commands()), 3)  # RX3 joins. Keep RX1 on SDI 2.
+        self.assertEqual(c.text(3), "first_lock")
+        self.assertEqual(c.status().desired, 2)
+        c.call("inputs", 59, 1, 5400)  # Only RX3 remains.
+        report(5400)
+        self.assertEqual(commands()[-1], b"CPgI" + bytes([0,0,0,4]))
+        report(5500, pgm(4), ack=4)
+        self.assertEqual(c.call("idle_remaining", 5500), 0)
+        c.call("inputs", 58, 1, 5600)  # RX1 returns behind RX3.
+        report(5600)
+        self.assertEqual(c.status().desired, 4)
+        self.assertEqual(len(commands()), 4)
         c.call("inputs", 63, 1, 6000)
         for t in range(6000, 16000, 1000):
             report(t)

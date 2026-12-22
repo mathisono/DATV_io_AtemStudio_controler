@@ -1,4 +1,5 @@
 #include "Arbitration.h"
+#include <algorithm>
 
 namespace datv {
 Arbitration::Arbitration(const ArbitrationConfig& config) : config_(config) {}
@@ -7,6 +8,7 @@ void Arbitration::configure(const ArbitrationConfig& config, uint32_t now) {
   config_ = config;
   states_ = {};
   qualification_ = {};
+  arrivals_ = 0;
   automatic_ = false;
   competing_ = false;
   conflictActive_ = false;
@@ -33,6 +35,7 @@ void Arbitration::sample(const std::array<bool, kInputCount>& electricalHigh,
     const auto& rule = config_.inputs[i];
     state.rawHigh = electricalHigh[i];
     const bool asserted = rule.enabled && (electricalHigh[i] == rule.activeHigh);
+    const bool wasPresent = q.candidate || state.locked;
     if (!q.initialized || q.candidate != asserted) {
       q.initialized = true;
       q.candidate = asserted;
@@ -47,6 +50,18 @@ void Arbitration::sample(const std::array<bool, kInputCount>& electricalHigh,
       state.locked = asserted;
       state.qualifying = false;
       state.remainingMs = 0;
+    }
+    // Keep arrival order even while paused and across millis() rollover.
+    // An acquisition glitch loses its place. A qualified receiver retains
+    // its place throughout release debounce, including a brief recovery.
+    if (config_.policy == MultiPolicy::W6cx) {
+      const bool present = asserted || state.locked;
+      if (present && !wasPresent) {
+        arrival_[arrivals_++] = static_cast<uint8_t>(i);
+      } else if (!present && wasPresent) {
+        auto end = std::remove(arrival_.begin(), arrival_.begin() + arrivals_, i);
+        arrivals_ = static_cast<std::size_t>(end - arrival_.begin());
+      }
     }
   }
   evaluate(now);
@@ -97,6 +112,15 @@ void Arbitration::evaluate(uint32_t now) {
     conflictActive_ = false;
     return;
   }
+  if (config_.policy == MultiPolicy::W6cx) {
+    for (std::size_t pos = 0; pos < arrivals_; ++pos) {
+      const auto index = arrival_[pos];
+      if (!states_[index].locked) continue;
+      choose(index, now);
+      selection_.reason = selection_.eligibleCount == 1 ? "single_lock" : "first_lock";
+      return;
+    }
+  }
   if (selectedIndex_ < 0 || !states_[selectedIndex_].locked ||
       !config_.inputs[selectedIndex_].enabled) choose(firstEligible(), now);
   if (selection_.eligibleCount == 1) {
@@ -104,11 +128,6 @@ void Arbitration::evaluate(uint32_t now) {
     selection_.reason = "single_lock";
     competing_ = false;
     conflictActive_ = false;
-    return;
-  }
-  if (config_.policy == MultiPolicy::W6cx) {
-    selection_.source = kMultiviewSource;
-    selection_.reason = "multiview";
     return;
   }
   if (!competing_) {

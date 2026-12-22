@@ -58,7 +58,7 @@ version; the current lock indications come from qualified GPIO inputs.
 | 1 | Raspberry Pi via HDMI | Manual source; optional fallback or conflict source. No receiver alarm. |
 | 2–7 | ProView 1–6 via SDI, in order | Receiver 1 → input 2 through receiver 6 → input 7 |
 | 8–9 | Spare SDI | Manual sources or alternative receiver mappings |
-| 10 | External multiview SDI return | W6CX takes this when at least two receivers qualify |
+| 10 | ATEM SDI Multi View Out loopback | Manual monitoring. Keep input 10 audio off. |
 
 **[W6CX first take, idle ID and OUT1 watchdog](docs/w6cx.md)** is the default
 for fresh configurations. Existing setups: select W6CX under Setup → Multiple-lock
@@ -90,7 +90,7 @@ Blackmagic labels the published pinout for PTZ.
 
 - Six named alarm channels mapped to distinct SDI inputs 2–9 in W6CX or 2–10 in other policies.
 - Separate acquisition and loss qualification timers to filter alarm chatter.
-- Four multiple-lock policies: W6CX immediate multiview, rotation, priority,
+- Four multiple-lock policies: W6CX first qualified lock, rotation, priority,
   or a designated source after a continuous multiple-lock delay.
 - Configurable no-lock fallback: ATEM Black or any input 1–10, including the Pi.
 - Program/Preview selection, Cut, Auto transition, and Fade to black from the web
@@ -117,11 +117,13 @@ Choosing **Video auto only** or **Resume auto** leaves PTT disarmed.
 | No qualified receiver at startup | Take fallback, initially Black. No idle timer starts. |
 | First qualified lock | Fade DSK 1 on, wait for feedback, then take the current route. Fade the ID off five seconds after Program confirmation. |
 | One qualified receiver | Take its mapped input. |
-| Two or more qualified receivers | Take the external multiview return on SDI 10. |
+| Two or more qualified receivers | Stay on the first qualified receiver. On qualified loss, take the longest-waiting qualified receiver without restarting the ID or PTT timer. |
 | Last qualified lock drops | Hold for 10 seconds, then take fallback. At 1:10 cue and play MP2, then take its fill once playback is confirmed. |
 | A lock returns during idle | Cancel idle. After the ten-second hold, start a fresh ID. |
 | Idle reaches 4:10 | Return to fallback and disarm standalone OUT1. Video Auto can continue. |
 | Manual on-air action, settings save or lost switcher feedback | Pause W6CX and cancel any OUT1 request. External Program changes also pause by default. |
+
+For the W6CX station, use the Pi or Black for fallback. When contacts arrive in the same poll, the lower IN number wins. A receiver that loses qualification rejoins at the end.
 
 Lock acquisition defaults to **1,000 ms** and release to **2,000 ms**. The idle
 clock starts after release qualification. A manual Preview does not pause Auto.

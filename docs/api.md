@@ -50,7 +50,7 @@ Ethernet; in direct mode explicitly enable `--dsk2-ethernet`. The controller
 rejects generic `cut`, `auto` and `ftb` in direct mode.
 
 Use ATEM input numbers, not receiver numbers: 1 is Raspberry Pi HDMI,
-2–7 are the receivers, 8–9 are spares and 10 is the W6CX multiview return.
+2–7 are the receivers, 8–9 are spares and 10 is the manual ATEM multiview loopback.
 `cut`, `auto`, and `ftb` do not take a source. All actions except `preview` pause
 automatic routing. `auto` means the ATEM's configured transition; it does not
 enable this controller's automatic routing. Use `/api/mode` for that.
@@ -77,6 +77,9 @@ See the [sequence, arming prerequisites and off-air checks](w6cx.md).
 `automatic.id` and `automatic.idle` describe the current step. After losing
 the last qualified input, `idleRemainingMs` counts down from 250000,
 including the 10-second hold. Zero means no idle sequence.
+With several qualified contacts, W6CX reports `automatic.reason` as
+`first_lock`. The earliest surviving qualified receiver stays selected.
+Use `atem.program` for the confirmed picture. A second lock never requests SDI 10.
 
 Only standalone Waveshare exposes `ptt` and authenticated `POST /api/ptt`.
 Supply `action` = `arm` with boolean `activeHigh` (verified expander P0 level)

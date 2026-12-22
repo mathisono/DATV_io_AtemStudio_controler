@@ -31,8 +31,13 @@ can add latency. This is not a hard real-time video-loss detector.
 ## W6CX (new installation default)
 
 Follow the [W6CX sequence and timing](w6cx.md). It adds a first-take ID,
-reserves SDI 10, and delays fallback after the last qualified lock. It
-requires Ethernet. The original three policies below remain selectable.
+holds the first qualified receiver and delays fallback until all locks clear.
+New locks wait in detection order. A tie in the same GPIO sample goes to
+the lowest IN number. A short dropout within the release filter keeps a
+receiver’s place. After confirmed loss it must qualify again at the back.
+The order persists during manual pause while samples remain valid. Reset,
+reconfiguration and loss of valid input history clear that order.
+SDI 10 is reserved for manual multiview. W6CX requires Ethernet. The original three policies below remain selectable.
 
 ## One or no qualified lock (original policies)
 
@@ -50,7 +55,7 @@ rate, and does not clear Fade to black automatically.
 automatic requests are spaced at least 500 ms apart and wait for synchronized
 feedback, transport availability, and completion of a reported transition.
 
-## Several qualified locks
+## Several qualified locks (original policies)
 
 The first selected receiver is the one with the lowest configured priority
 number; ties use physical alarm-channel order.

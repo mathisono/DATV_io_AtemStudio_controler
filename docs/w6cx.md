@@ -1,7 +1,6 @@
 # W6CX automatic switching and transmitter supervision
 
-In **Setup → Multiple-lock policy**, choose **W6CX · DSK 1 ID + SDI 10
-multiview**. This is the default for new setups. Saved policies are preserved.
+In **Setup → Multiple-lock policy**, choose **W6CX · First lock + DSK 1 ID**. This is the default for new setups. Saved policies are preserved.
 Use ATEM Ethernet on M/E 1. Mint, Olimex and the generic ESP32 can run the
 video sequence. Only a [standalone Waveshare S3](esp32-s3.md) controls OUT1.
 In USB mode Mint owns the switcher; the S3 cannot key the transmitter.
@@ -9,9 +8,10 @@ In USB mode Mint owns the switcher; the S3 cannot key the transmitter.
 ## Prepare the ATEM
 
 - HDMI 1: Raspberry Pi. SDI 2–7: six ProViews. SDI 8–9: spare.
-  **SDI 10 must carry a real external multiview picture** at the switcher
-  standard. Do not include this return in its own composite. Preview it first.
-  The controller does not synthesize a multiview or detect the return signal.
+  Patch the ATEM SDI Multi View output to SDI 10 for manual use. Keep
+  input 10 audio off and leave it out of the eight small windows. Taking
+  or previewing 10 nests the multiview in the selected bus pane. Use the
+  Pi or Black for fallback. Overlapping locks never select the mosaic.
 - Configure DSK 1 in ATEM Software Control, for example Media Player 1 fill/key
   with the station icon. Set its fade rate and leave it off air and untied.
   DSK 2 is independent. Reserve **Media Player 2** for a loaded ID clip.
@@ -29,14 +29,17 @@ takes fallback and does not start an idle countdown.
 
 1. First qualified lock: request OUT1 only if explicitly armed. Fade DSK 1
    on at its preset rate. Wait until DSK 1 is on air and no longer moving,
-   then cut Program to the latest qualified route. Five seconds after actual
+   then cut Program to the earliest receiver still qualified. Five seconds after actual
    Program confirmation, fade DSK 1 off. An operator's already-on key is left
    on. Missing key feedback blocks the take; never retry a toggle manually
    without checking the tally.
-2. One lock selects that receiver. Two or more select SDI 10 immediately
-   after qualification, without a five-minute conflict delay. Return to the
-   remaining receiver when only one qualifies. The opening ID is not repeated
-   for each change. In-flight ATEM requests and transitions must settle.
+2. Keep the first qualified receiver on Program. Additional receivers wait
+   in arrival order, even during the opening ID. The lower IN number breaks
+   same-sample ties. Priority and rotation settings do not affect W6CX.
+   After qualified loss, take the oldest remaining lock without starting
+   idle, releasing PTT or repeating the opening ID. A returning receiver
+   joins the back. A brief loss inside the release filter keeps its place.
+   Pending ATEM commands and transitions must settle.
 3. Start the following clock only when the last **qualified** lock drops.
    The GPIO release filter (default 2 seconds) precedes this clock.
 
@@ -74,7 +77,8 @@ unqualified. Use the measured acquire and release settings.
 | --- | --- | --- |
 | Boot with no lock | Auto paused, load off. Enabling video alone never keys OUT1. | |
 | IN1 alone | DSK 1 on before SDI 2. Fade off five seconds after Program confirmation. | |
-| Add IN2, then remove IN1 | SDI 10, then SDI 3. No repeated opening ID. | |
+| Add IN2, then remove IN1 | Keep SDI 2 until IN1 clears, then cut to SDI 3. No ID repeat or PTT gap. | |
+| Restore IN1, then drop it again | SDI 3 stays on Program throughout. | |
 | Remove IN2 | Begin timing when the last qualified bit clears. Keep the last picture. | |
 | 0:10 | Fallback on Program. Armed load stays on. | |
 | 1:10 | Cue and start MP2. Program becomes 3020 after playback feedback. | |
