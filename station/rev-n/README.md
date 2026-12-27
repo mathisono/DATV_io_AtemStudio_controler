@@ -7,7 +7,7 @@ Bench build for the Waveshare ESP32-S3-POE-ETH-8DI-8DO with 16 MB flash and W550
 | Source | Ready | ATEM | Role |
 | --- | --- | --- | --- |
 | PC1 • Pi 4 | IN1 / GPIO4 via K3 | HDMI 1 | Start or join. KEY 3 fill |
-| PC2 • Diablo | TCP via Ethernet | SDI 2 | Join only. Leave IN2 / GPIO5 open |
+| PC2 • Diablo | LockAlert TCP over Ethernet | SDI 2 | Join only with future DekTec SDI output. IN2 stays open. |
 | RX1 | IN3 / GPIO6 | SDI 3 | Start or join. KEY 1 fill |
 | RX2 | IN4 / GPIO7 | SDI 4 | Join |
 | RX3 | IN5 / GPIO8 | SDI 5 | Join |

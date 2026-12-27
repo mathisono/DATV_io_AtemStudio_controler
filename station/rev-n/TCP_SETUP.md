@@ -16,7 +16,11 @@ In Diablo select Transmitter → PTT action → LockAlert · GPIO (PC1). BCM 17,
 
 ## PC2 on the Intel host
 
-Install the matching Diablo change. In Output settings, save the DekTec ASI profile. Under Transmitter choose LockAlert · TCP (PC2), enter U1's wired IPv4 address, TCP port 80 and the PC2 ready key. Save. Verify the image on ATEM SDI 2 independently. The media path, ATEM SDI 7 loopback and control network are separate.
+**LockAlert TCP — Intel PC → Ethernet → PC2, with DekTec SDI selected.**
+
+DekTec SDI output is planned for a future Diablo version. The current DekTec ASI profile feeds the modulator and does not enable PC2. The Waveshare endpoint and desk simulation remain available for testing. Confirm that choosing ASI cannot assert PC2, even with an old saved TCP setting.
+
+When SDI output is supported, select DekTec SDI in Diablo and verify the picture on ATEM SDI 2. Under Transmitter choose LockAlert · TCP (PC2), enter U1's wired IPv4 address, TCP port 80 and the PC2 ready key. The SDI 7 Multi View return is independent.
 
 The worker sends HTTP POST /api/pc2-ready over TCP with X-W6CX-Ready, text/plain and the exact lowercase body on or off. Use one sender and an isolated, trusted LAN. HTTP exposes the key to anyone able to read that traffic. Do not forward this endpoint to a public network. A 200 response must echo the body. A 403 indicates a key problem. A 409 requires a running Auto session started by PC1 or RX1. Start that session and press PTT again. No queued activation follows a refusal.
 
