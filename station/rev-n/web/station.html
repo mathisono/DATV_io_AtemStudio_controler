@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>W6CX · Receiver desk</title>
+<link rel="stylesheet" href="/station.css">
+<script src="/station.js" defer></script>
+</head><body>
+<header><div class="wrap bar">
+<div class="brand"><svg viewBox="0 0 40 40" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" aria-hidden="true"><circle cx="20" cy="17" r="2.3"/><path d="M12 34l8-17 8 17m-13-5h10M13 10a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14M9 6a16 16 0 0 0 0 22m22 0a16 16 0 0 0 0-22"/></svg><strong>W6CX</strong><span>ATV Control</span></div>
+<div class="tools"><span class="demo" id="demo" hidden>Simulator</span><span class="link" id="link">Connecting</span><button id="setup" class="plain" disabled><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" aria-hidden="true"><path d="M2 5h3m4 0h9M2 15h9m4 0h3"/><circle cx="7" cy="5" r="2"/><circle cx="13" cy="15" r="2"/></svg>Setup</button></div>
+</div></header>
+<main class="wrap">
+<section class="heading"><div><div class="row"><h1>Receiver desk</h1><span id="mode" class="tag">Waiting</span><small id="switchState" style="color:#a8b9cc;font-size:13px"></small></div>
+<p id="reason" aria-live="polite">Waiting for controller feedback.</p></div>
+<div class="commands">
+<button id="start" disabled>Select Auto</button><button id="arm" disabled>Arm PTT</button>
+<button class="release" id="stop" disabled><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2"/></svg>Stop &amp; release</button>
+</div></section>
+<div id="alert" role="alert" hidden></div>
+<section class="buses" aria-label="Switcher and transmitter feedback">
+<article class="bus" id="program"><div class="cap"><i></i>Program</div><strong>—</strong><small>—</small></article>
+<article class="bus" id="preview"><div class="cap"><i></i>Preview</div><strong>—</strong><small>—</small></article>
+<article class="bus" id="out"><div class="cap"><i></i>PTT · OUT1</div><strong>—</strong><small>—</small></article>
+</section>
+<section class="panel receivers">
+<div class="between"><h2>Source locks</h2><span class="note" id="locks">GPIO</span></div>
+<div id="rx"></div>
+</section>
+<div class="lower">
+<section class="panel keypanel"><div class="between"><h2>Key tallies</h2><span id="sync" class="note">M/E 1</span></div>
+<div id="keys"></div></section>
+<section class="panel timepanel">
+<div class="between"><h2>Timers</h2><span class="note" id="timerstate">—</span></div>
+<div id="timers"><div><label for="holdbar">Return to RX1</label><strong id="hold">—</strong><progress max="60000" value="0" id="holdbar"></progress></div>
+<div><label for="txbar">PTT release</label><strong id="tx">—</strong><progress max="120000" value="0" id="txbar"></progress></div></div>
+</section></div>
+<section class="sim" id="sim" hidden><div><strong>Simulate sources</strong><span>Click any source to toggle its lock.</span></div><div class="row"><button id="simulateMode">Flip IN8</button><button id="clear">Drop all</button><button id="step">+1 min</button><button id="end">+2 min</button><button id="reset">Reset</button></div></section>
+<footer><span id="detail">ATEM 1 M/E · Ethernet</span><span>W6CX · Rev N</span></footer>
+</main>
+<dialog id="settings"><form id="config">
+<h2>Receiver setup</h2>
+<p id="profile">Six sources · Multi View on SDI 7</p>
+<label>ATEM IPv4 address<input id="ip" type="text" maxlength="15" placeholder="Enter switcher IP" required></label>
+<fieldset><legend>Lock level at the controller</legend><div id="levels"></div></fieldset>
+<div class="fillrow"><span id="fillState">KEY 1 fill unknown</span><button type="button" id="assign" disabled>Assign RX1</button></div>
+<div class="fillrow"><span id="fill3">KEY 3 fill unknown</span><button type="button" id="assign3" disabled>Assign PC1</button></div>
+<p>Boot requests Auto with PTT disarmed. IN8 sets Auto on closing and Manual on opening. A web choice lasts until the next switch change or command. Verify the five contacts, PC2 heartbeat, the SDI 7 loopback, MP1 artwork, DSK 1 and KEY 4. Contacts use a 50 ms filter.</p>
+<details><summary>Automatic switching rules</summary><p id="rules">RX1 or PC1 can start alone. In Multi View, RX1 uses KEY 1. Without RX1, PC1 uses KEY 3. With both present, PC1 stays on Preview and KEY 3 stays off. Otherwise Preview follows the newest lock. PC1 alone goes direct immediately. If only RX1 remains, KEY 4 covers the missing source. DSK 1 is on only for direct Program.</p>
+<p>If RX1 stays alone for 60 seconds, it returns to Program with DSK 1. A new lock cancels the countdown. Last lock loss immediately requests MP1 and starts the two-minute PTT timeout.</p></details>
+<p id="configNote"></p><div class="actions"><button type="button" data-close>Close</button><button type="submit" id="apply" class="primary">Apply profile</button></div>
+<div id="legacy"><a href="/advanced">Advanced controls ↗</a><button type="button" id="disable">Leave receiver profile</button></div>
+</form></dialog>
+<dialog id="confirm"><form id="arming">
+<h2>Arm automatic PTT</h2>
+<p id="caution">A lock can key OUT1 immediately. Confirm an independent hardware cutoff and verify the physical output before proceeding.</p>
+<label>Verified OUT1 active level<select required id="polarity"><option value="">Choose level</option><option value="low">Active low</option><option value="high">Active high</option></select></label>
+<label class="check"><input type="checkbox" id="verified" required>I verified OUT1 polarity, physical release, the independent cutoff and the MP1 picture.</label>
+<div class="actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Start auto + PTT</button></div></form></dialog>
+</body></html>

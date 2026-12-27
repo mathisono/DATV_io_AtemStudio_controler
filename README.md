@@ -1,3 +1,11 @@
+# W6CX Revision N
+
+For the Waveshare ESP32-S3-POE-ETH-8DI-8DO station with RX1 and PC1 start, use the [Revision N project](station/rev-n/README.md) and [commissioning instructions](station/rev-n/TCP_SETUP.md). Run `pio run -e esp32-s3-w5500` from `station/rev-n`. The root project and original documentation below are retained for existing installations.
+
+Revision N uses the maintained IN8 switch and the web desk for Auto and Manual. Boot requests Auto video with OUT1 disarmed. PC1 uses a Pi relay on IN1. PC2 uses [Diablo LockAlert](https://github.com/mathisono/Diablo-DATV-Studio/tree/feature/ptt-lockalert) on Ethernet. Multi View returns to ATEM SDI 7. Keep the transmitter disconnected while checking OUT1 and the independent cutoff.
+
+---
+
 # DATV receiver lock → ATEM controller
 
 Two maintained deployment targets watch six DVB-S2 receiver lock/alarm inputs and
